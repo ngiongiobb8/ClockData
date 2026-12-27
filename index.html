@@ -81,7 +81,7 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 </style></head><body><main>
 <header class="top"><div><h1>ClockData</h1><p id="status" role="status"></p></div>
 <div id="pick">
-<label>Clock<select id="feed-type"><option value="tissot">Tissot - NBA<option value="oes">OES - NHL<option value="daktronics">Daktronics - NHL<option value="daktv">Daktronics - TV feed</select></label>
+<label>Clock<select id="feed-type"><option value="tissot">Tissot<option value="oes">OES<option value="daktronics">Daktronics</select></label>
 <button id="find">Find settings</button>
 <button id="connect">Connect</button></div></header>
 <section class="board" aria-label="Scoreboard">
@@ -139,7 +139,7 @@ function onDak(d){
   last=Date.now();dak=d;
 
   for(const t of['home','away']){const n=d[t+'Name'];if(n&&n!==feedNames[t]){feedNames[t]=n;$('n-'+t).value=n}}
-  if(!types.dak){const box=document.createElement('div');box.className='chips';$('feed').replaceChildren(box);types.dak={f:[],chips:[],box,by:{}}}
+  if(!types.dak||!types.dak.by){const box=document.createElement('div');box.className='chips';$('feed').replaceChildren(box);types.dak={f:[],chips:[],box,by:{}}}
   const t=types.dak;
   for(const k in d){
     let c=t.by[k];
@@ -161,6 +161,7 @@ function onTv(m){
     n.textContent=x.index<5?'game clock':'character'+(x[0].length>1?'s '+(x.index+1)+'-'+(x.index+x[0].length):' '+(x.index+1));
     el.append(v,n);box.append(el);
   }
+  if(!$('help').textContent)$('help').textContent='This Daktronics output only fills in the game clock for now. Everything else it sends is in the live feed.';
   t.box=box;$('feed').replaceChildren(box);paint();
 }
 function pens(){
@@ -175,7 +176,7 @@ function arm(s){
   armed=s;if(s)$('d-feed').open=true;document.body.classList.toggle('arming',!!s);
   for(const k in NAMES)$('s-'+k).classList.toggle('armed',k===s);
   const h=$('help');h.className=s?'on':'';
-  h.textContent=feed==='daktv'?'This format only fills in the game clock for now. Everything else it sends is in the live feed.':isDak()?'':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
+  h.textContent=isDak()?'':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
   if(s){
     if(map[s])h.append(btn('Clear '+NAMES[s],()=>{delete map[s];done()}));
     h.append(btn('Cancel',()=>arm(null)));
@@ -243,7 +244,7 @@ function showStatus(){
   $('status').className=st.idle?'':ok?(last?'live':''):'bad';
   if(rec){const t=Math.floor((Date.now()-recAt)/1000);$('rec').textContent='Stop and save  '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 }
-const usual=f=>({baud:{"tissot":115200,"daktronics":19200,"daktv":9600,"oes":9600}[f],bits:8,parity:'N',stop:1});
+const usual=f=>({baud:{"tissot":115200,"daktronics":19200,"oes":9600}[f],bits:8,parity:'N',stop:1});
 $('baud').replaceChildren(...[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400].map(b=>new Option(b,b)));
 // Raw view: keeps the last few KB, split into runs that each start with the settings in use
 let runs=[],total=0,view='text',paused=false,dirty=false;
@@ -352,6 +353,8 @@ function daktv(){
     buf=buf.slice(end);return good;
   };
 }
+// Daktronics consoles send one of two formats, told apart by their framing and checksums
+function dakAny(){const a=daktronics(),b=daktv();return x=>a(x)+b(x)}
 // OES: 02, 't', text, checksum, 0D. Digits can carry a flag in the top bit, and ':' is a blank digit
 const OES=/\x02(t[^\x02\r]{20,130})\r/g;
 const oesOk=p=>{let n=2;for(let i=0;i<p.length-1;i++)n+=p.charCodeAt(i);n&=127;return p.charCodeAt(p.length-1)===(n<32?n+32:n)};
@@ -384,18 +387,24 @@ function oes(){
     buf=buf.slice(end);return good;
   };
 }
-const decoder=synced=>feed==='oes'?oes():feed==='daktv'?daktv():isDak()?daktronics():tissot(synced);
+const decoder=synced=>feed==='oes'?oes():isDak()?dakAny():tissot(synced);
 // Which format is this? Needs two good messages, so noise can't pass. One OES hockey message is enough: its length and checksum must both fit
 function detect(t){
   const n=(re,ok)=>[...t.matchAll(re)].filter(m=>ok(m[1])).length>1;
   if(n(/\x16([^\x16\x17]{22,})(?=\x17)/g,p=>/^\d{10}$/.test(p.slice(9,19))&&sumOk(p)))return'daktronics';
   if(n(OES,oesOk)||[...t.matchAll(OES)].some(m=>OES_HOCKEY[m[1].length]&&oesOk(m[1])))return'oes';
-  if(n(TV,sumOk))return'daktv';
+  if(n(TV,sumOk))return'daktronics';
   if(n(/[\x00-\x1f]([\x20-\x7e]+)(?=[\x00-\x1f])/g,p=>/^\d+\|\d+\|\d+\|/.test(p)))return'tissot';
   return'';
 }
 
 /* ---- Serial port (read only) ---- */
+// Daktronics uses 19200 for one format and 9600 for the other: swap once or twice if nothing reads, unless a speed was picked by hand
+let swaps=0,byHand=false,noise=0,readable=false,opened=0;
+setInterval(()=>{
+  if(!want||feed!=='daktronics'||byHand||readable||swaps>2||!noise||Date.now()-opened<6000)return;
+  swaps++;opened=Date.now();run(()=>want&&!readable?change({baud:set.baud===19200?9600:19200}):0);
+},500);
 const set={baud:115200,bits:8,parity:'N',stop:1},serial=navigator.serial;
 let port=null,reader=null,want=false,looping=null,lost=false,playing=0,rec=null,recAt=0,finding=false,chain=Promise.resolve();
 const run=f=>chain=chain.then(f).catch(e=>setStatus('Something went wrong: '+e.message,false)); // one change at a time
@@ -403,12 +412,12 @@ function setStatus(text,ok,idle){st={text,ok,idle:!!idle};if(ok)mark(text);showS
 function reset(){for(const k in types)delete types[k];$('feed').replaceChildren();dak={};last=0;seen=false;paint()}
 function controls(){
   const u=usual(feed);for(const k in set)$(k).value=set[k];
-  $('serial-now').textContent=set.baud+' '+set.bits+set.parity+set.stop;$('std').hidden=Object.keys(u).every(k=>set[k]===u[k]);$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
+  $('serial-now').textContent=set.baud+' '+set.bits+set.parity+set.stop;$('std').hidden=Object.keys(u).every(k=>set[k]===u[k]||(k==='baud'&&feed==='daktronics'&&set[k]===9600));$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
   const on=want||lost||finding;$('find').hidden=!serial||finding;$('feed-type').value=feed;$('connect').textContent=on?'Disconnect':'Connect';$('connect').className=on?'on':'';
   $('rec').disabled=!want&&!rec;$('open').textContent=playing?'Stop playing':'Play a recording';
 }
 async function start(){
-  playing=0;lost=false;reset();
+  playing=0;lost=false;noise=0;readable=false;opened=Date.now();reset();
   try{
     await port.open({baudRate:set.baud,dataBits:set.bits,parity:{N:'none',E:'even',O:'odd'}[set.parity],stopBits:set.stop,flowControl:'none',bufferSize:8192});
   }catch(e){
@@ -425,12 +434,12 @@ async function listen(p,dec,normal){
       for(;;){
         const{value,done}=await reader.read();if(done)break;
         if(!want)continue;
-        seen=true;onRaw(value);if(rec)rec.push(value);
+        seen=true;noise++;onRaw(value);if(rec)rec.push(value);
         unread+=value.length;
-        if(dec(value)){unread=0;if(st.text!==normal)setStatus(normal,true)}
+        if(dec(value)){unread=0;readable=true;if(st.text!==normal)setStatus(normal,true)}
         else if(unread>600&&st.ok)setStatus("Data is arriving but it isn't readable. Click Find settings, or try another clock type or baud rate",false);
       }
-    }catch(e){ /* a framing or parity error ends this reader; the port hands out a new one */ }
+    }catch(e){noise++} // a framing or parity error ends this reader; the port hands out a new one
     finally{reader.releaseLock();reader=null}
   }
   try{await p.close()}catch(e){}
@@ -470,7 +479,7 @@ async function find(){
     catch(e){finding=false;setStatus("Can't open the adapter. If another program or tab is using it, quit that, then try again",false);controls();return}
     const got=await sample(port,6000);heard+=got.bytes;
     try{await port.close()}catch(e){}
-    if(got.type&&finding){finding=false;setFeed(got.type);Object.assign(set,{baud,bits:8,parity:'N',stop:1});await start();return}
+    if(got.type&&finding){finding=false;swaps=9;setFeed(got.type);Object.assign(set,{baud,bits:8,parity:'N',stop:1});await start();return}
   }
   const stopped=!finding;finding=false;reset();
   if(stopped)setStatus('Stopped looking',false,true);
@@ -486,12 +495,12 @@ $('connect').onclick=async()=>{
   if(finding){finding=false;return}
   if(want||lost)return run(async()=>{await stop();setStatus('Disconnected',false,true);controls()});
   let p;try{p=await serial.requestPort()}catch(e){return} // the person closed the list
-  run(async()=>{port=p;await start()});
+  swaps=0;run(async()=>{port=p;await start()});
 };
-$('feed-type').onchange=e=>{const f=e.target.value;run(async()=>{playing=0;const on=want;if(on)await stop();reset();setFeed(f);await change(usual(f));if(on)await start()})};
-for(const k of['baud','bits','stop'])$(k).onchange=e=>{const v=+e.target.value;run(()=>change({[k]:v}))};
+$('feed-type').onchange=e=>{const f=e.target.value;swaps=0;byHand=false;run(async()=>{playing=0;const on=want;if(on)await stop();reset();setFeed(f);await change(usual(f));if(on)await start()})};
+for(const k of['baud','bits','stop'])$(k).onchange=e=>{const v=+e.target.value;byHand=true;run(()=>change({[k]:v}))};
 $('parity').onchange=e=>{const v=e.target.value;run(()=>change({parity:v}))};
-$('std').onclick=()=>run(()=>change(usual(feed)));
+$('std').onclick=()=>{byHand=false;swaps=0;run(()=>change(usual(feed)))};
 
 /* ---- Recordings ---- */
 $('rec').onclick=()=>{
