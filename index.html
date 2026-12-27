@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clock feed</title>
+<title>ClockData</title>
 <!-- Reads a Tissot, OES or Daktronics scoreboard feed from a USB serial adapter, in the browser.
      Listen-only: this page never writes to the port, and nothing leaves the computer. -->
 <style>
@@ -11,18 +11,21 @@ body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-syste
 main{max-width:1080px;margin:0 auto;padding:20px}
 button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:0 0 16px}
-#pick{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--dim);max-width:100%}
-#pick label{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
-#pick button{border-color:var(--line);color:var(--text);padding:7px 10px;font-size:14px}
-#pick #connect{background:var(--pick);border-color:var(--pick);color:#0c1a22;font-weight:600;padding:7px 18px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:0 0 20px}
+#pick,.fields{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+label{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%;font-size:13px;color:var(--dim)}
+#pick button,.fields button,.bar button,#help button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
+#pick button:hover,.fields button:hover,.bar button:not(:disabled):hover{border-color:var(--dim)}
+#pick #connect{background:var(--pick);border-color:var(--pick);color:#0c1a22;font-weight:600;min-width:112px}
 #pick #connect.on{background:none;color:var(--text);border-color:var(--line)}
-#pick[hidden]{display:none}
-select{font:inherit;font-size:14px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0;max-width:100%;cursor:pointer}
+select{font:inherit;font-size:15px;min-height:40px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0;max-width:100%;cursor:pointer}
 select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 #status{color:var(--dim);font-size:14px;margin:0}
+#status::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#66727a}
+#status.live::before{background:#5fd08a}
 #status.bad{color:var(--shot)}
-.board{display:grid;grid-template-columns:1fr 1.5fr 1fr;background:var(--panel);border-radius:10px;padding:20px 12px;align-items:center}
+#status.bad::before{background:var(--shot)}
+.board{display:grid;grid-template-columns:1fr 1.5fr 1fr;background:var(--panel);border-radius:10px;padding:28px 12px;align-items:start}
 .col{display:flex;flex-direction:column;align-items:center;min-width:0}
 .slot{display:flex;flex-direction:column;align-items:center;padding:4px 14px;font-variant-numeric:tabular-nums;max-width:100%}
 .slot b{font-weight:700;line-height:1.05;white-space:nowrap}
@@ -39,15 +42,19 @@ select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 .pens{font-variant-numeric:tabular-nums;color:var(--clock);font-size:17px;text-align:center}
 .slot:disabled{cursor:default;border-color:transparent}
 [hidden]{display:none!important}
-#raw{margin-top:28px}
-.rawbar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:8px}
-.rawbar h1{margin:0}
-#count{color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}
-.tools button:disabled{color:#66727a;cursor:default}
-.tools{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
-.tools button{border-color:var(--line);padding:6px 12px;font-size:14px}
-.tools button[aria-pressed=true]{border-color:var(--pick);background:#6cc7f51f}
-#term{height:300px;overflow:auto;margin:0;padding:12px;background:#0c0e10;border:1px solid var(--line);border-radius:8px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.bar button:disabled{color:#66727a;cursor:default}
+.bar button[aria-pressed=true]{border-color:var(--pick);background:#6cc7f51f}
+.bar #rec[aria-pressed=true]{border-color:var(--shot);background:#ff6b571f;font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{padding:14px 4px;font-weight:600;cursor:pointer;border-radius:6px}
+summary span{font-weight:400;font-size:14px;color:var(--dim);margin-left:8px;font-variant-numeric:tabular-nums}
+summary:focus-visible{outline:2px solid var(--pick)}
+details>div,details>pre{margin-bottom:18px}
+details>.bar{margin-top:0;margin-bottom:10px}
+#feed:empty::after{content:"Values show up here once data comes in.";color:var(--dim)}
+#term{height:300px;overflow:auto;margin:0 0 18px;padding:12px;background:#0c0e10;border:1px solid var(--line);border-radius:8px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #term.hex{white-space:pre;overflow-wrap:normal}
 #term:focus-visible{outline:2px solid var(--pick)}
 #term i{font-style:normal;color:var(--dim)}
@@ -55,10 +62,12 @@ select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 .pair{display:flex;gap:12px}
 input{width:100%;max-width:190px;background:none;border:1px solid transparent;border-radius:6px;color:var(--text);font:600 20px/1.3 inherit;font-family:inherit;text-align:center;padding:4px}
 input:hover{border-color:var(--line)}
-#help{min-height:44px;margin:16px 0 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--dim)}
+#help{margin:0 0 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--dim)}
 #help.on{color:var(--pick)}
-#help button{border-color:var(--line);color:var(--text);padding:6px 12px}
-h1{font-size:18px;margin:0 0 4px}
+#help:empty{display:none}
+#help button{color:var(--text)}
+h1{font-size:20px;line-height:1.2;margin:0 0 4px}
+.row:first-child{border-top:0}
 .row{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 .row>div:first-child{color:var(--dim);font-size:14px;padding-top:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -68,18 +77,13 @@ h1{font-size:18px;margin:0 0 4px}
 .chip.used{border-color:var(--clock)}
 .arming .chip{cursor:pointer;border-color:var(--pick)}
 .arming .chip:hover{background:#6cc7f533}
-@media(max-width:560px){main{padding:12px}.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1}.row{grid-template-columns:1fr;gap:4px}}
+@media(max-width:560px){main{padding:16px}#pick label{flex:1 1 100%}#pick button{flex:1}.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1}.row{grid-template-columns:1fr;gap:4px}}
 </style></head><body><main>
-<div class="top"><p id="status" role="status"></p>
+<header class="top"><div><h1>ClockData</h1><p id="status" role="status"></p></div>
 <div id="pick">
 <label>Clock<select id="feed-type"><option value="tissot">Tissot - NBA<option value="oes">OES - NHL<option value="daktronics">Daktronics - NHL<option value="daktv">Daktronics - TV feed</select></label>
-<label>Baud rate<select id="baud"></select></label>
-<label>Data bits<select id="bits"><option>8<option>7</select></label>
-<label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
-<label>Stop bits<select id="stop"><option>1<option>2</select></label>
-<button id="std" hidden>Usual settings</button>
 <button id="find">Find settings</button>
-<button id="connect">Connect</button></div></div>
+<button id="connect">Connect</button></div></header>
 <section class="board" aria-label="Scoreboard">
  <div class="col"><input id="n-away" aria-label="Away team name" maxlength="16">
   <button class="slot" id="s-away"><b></b><span>Score</span></button>
@@ -93,14 +97,19 @@ h1{font-size:18px;margin:0 0 4px}
   <button class="slot fouls" id="s-homeFouls"><b></b><span>Fouls</span></button>
   <div class="pens" id="p-home" role="group" aria-label="Home penalties"></div></div>
 </section>
+<div class="bar"><button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div>
 <div id="help" aria-live="polite"></div>
-<h1>Live feed</h1>
-<div id="feed"></div>
-<section id="raw" aria-label="Raw data"><div class="rawbar"><h1>Raw data</h1><span id="count">0 bytes</span>
-<div class="tools"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
-<button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button>
-<button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div></div>
-<pre id="term" tabindex="0" aria-label="Incoming data"></pre></section>
+<details id="d-feed"><summary>Live feed</summary><div id="feed"></div></details>
+<details id="d-serial"><summary>Serial settings <span id="serial-now"></span></summary><div class="fields">
+<label>Baud rate<select id="baud"></select></label>
+<label>Data bits<select id="bits"><option>8<option>7</select></label>
+<label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
+<label>Stop bits<select id="stop"><option>1<option>2</select></label>
+<button id="std" hidden>Usual settings</button></div></details>
+<details id="d-raw"><summary>Raw data <span id="count">0 bytes</span></summary>
+<div class="bar"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
+<button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
+<pre id="term" tabindex="0" aria-label="Incoming data"></pre></details>
 </main><script>
 const NAMES={game:'game clock',shot:'shot clock',period:'period',home:'home score',away:'away score',homeFouls:'home fouls',awayFouls:'away fouls'};
 const $=id=>document.getElementById(id);
@@ -123,6 +132,7 @@ function setFeed(f){
   for(const t of['home','away'])$('n-'+t).value=teams[t];
   $('s-shot').hidden=isDak();
   for(const t of['home','away'])$('s-'+t+'Fouls').lastChild.textContent=isDak()?'Shots on goal':'Fouls';
+  $('d-feed').open=!isDak(); // only Tissot needs the feed, to match its numbers
   arm(null);paint();
 }
 function onDak(d){
@@ -162,10 +172,10 @@ function pens(){
   }
 }
 function arm(s){
-  armed=s;document.body.classList.toggle('arming',!!s);
+  armed=s;if(s)$('d-feed').open=true;document.body.classList.toggle('arming',!!s);
   for(const k in NAMES)$('s-'+k).classList.toggle('armed',k===s);
   const h=$('help');h.className=s?'on':'';
-  h.textContent=feed==='daktv'?'This format only fills in the game clock for now. Everything else it sends is in the live feed.':isDak()?'These numbers fill in by themselves.':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
+  h.textContent=feed==='daktv'?'This format only fills in the game clock for now. Everything else it sends is in the live feed.':isDak()?'':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
   if(s){
     if(map[s])h.append(btn('Clear '+NAMES[s],()=>{delete map[s];done()}));
     h.append(btn('Cancel',()=>arm(null)));
@@ -230,7 +240,8 @@ function showStatus(){
   if(ok&&!last)s+=seen?', receiving data but no complete message yet':', waiting for data';
   else if(ok&&quiet>=5){s+=', no data for '+quiet+' seconds';ok=false}
   if($('status').textContent!==s)$('status').textContent=s;
-  $('status').className=ok||st.idle?'':'bad';
+  $('status').className=st.idle?'':ok?(last?'live':''):'bad';
+  if(rec){const t=Math.floor((Date.now()-recAt)/1000);$('rec').textContent='Stop and save  '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 }
 const usual=f=>({baud:{"tissot":115200,"daktronics":19200,"daktv":9600,"oes":9600}[f],bits:8,parity:'N',stop:1});
 $('baud').replaceChildren(...[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400].map(b=>new Option(b,b)));
@@ -269,7 +280,7 @@ function hexView(b){
 function drawRaw(){
   const n=total.toLocaleString()+(total===1?' byte':' bytes')+(paused?' (paused)':'');
   if($('count').textContent!==n)$('count').textContent=n;
-  if(!dirty||paused)return;dirty=false;
+  if(!dirty||paused||!$('d-raw').open)return;dirty=false;
   const t=$('term'),end=t.scrollHeight-t.scrollTop-t.clientHeight<30,top=t.scrollTop;
   // Everything here is escaped above; marks are text the script writes about the port
   t.innerHTML=runs.map(x=>(x.mark?'<u>'+x.mark.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</u>\n':'')+(view==='hex'?hexView:textView)(x.b)).join('\n');
@@ -280,6 +291,7 @@ $('v-text').onclick=()=>setView('text');$('v-hex').onclick=()=>setView('hex');
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';$('pause').setAttribute('aria-pressed',paused);dirty=true};
 $('clear').onclick=()=>{runs=runs.slice(-1).map(x=>({mark:x.mark,b:[]}));total=0;setView(view)};
 setInterval(drawRaw,100);
+$('d-raw').ontoggle=()=>{if($('d-raw').open){drawRaw();$('term').scrollTop=$('term').scrollHeight}};
 
 /* ---- Decoding ---- */
 const latin=b=>{let o='';for(const c of b)o+=String.fromCharCode(c);return o};
@@ -385,13 +397,13 @@ function detect(t){
 
 /* ---- Serial port (read only) ---- */
 const set={baud:115200,bits:8,parity:'N',stop:1},serial=navigator.serial;
-let port=null,reader=null,want=false,looping=null,lost=false,playing=0,rec=null,finding=false,chain=Promise.resolve();
+let port=null,reader=null,want=false,looping=null,lost=false,playing=0,rec=null,recAt=0,finding=false,chain=Promise.resolve();
 const run=f=>chain=chain.then(f).catch(e=>setStatus('Something went wrong: '+e.message,false)); // one change at a time
 function setStatus(text,ok,idle){st={text,ok,idle:!!idle};if(ok)mark(text);showStatus()}
 function reset(){for(const k in types)delete types[k];$('feed').replaceChildren();dak={};last=0;seen=false;paint()}
 function controls(){
   const u=usual(feed);for(const k in set)$(k).value=set[k];
-  $('std').hidden=Object.keys(u).every(k=>set[k]===u[k]);$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
+  $('serial-now').textContent=set.baud+' '+set.bits+set.parity+set.stop;$('std').hidden=Object.keys(u).every(k=>set[k]===u[k]);$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
   const on=want||lost||finding;$('find').hidden=!serial||finding;$('feed-type').value=feed;$('connect').textContent=on?'Disconnect':'Connect';$('connect').className=on?'on':'';
   $('rec').disabled=!want&&!rec;$('open').textContent=playing?'Stop playing':'Play a recording';
 }
@@ -416,7 +428,7 @@ async function listen(p,dec,normal){
         seen=true;onRaw(value);if(rec)rec.push(value);
         unread+=value.length;
         if(dec(value)){unread=0;if(st.text!==normal)setStatus(normal,true)}
-        else if(unread>600&&st.ok)setStatus("Data is arriving but it isn't readable. Click Find settings, or try another baud rate or clock type",false);
+        else if(unread>600&&st.ok)setStatus("Data is arriving but it isn't readable. Click Find settings, or try another clock type or baud rate",false);
       }
     }catch(e){ /* a framing or parity error ends this reader; the port hands out a new one */ }
     finally{reader.releaseLock();reader=null}
@@ -462,7 +474,8 @@ async function find(){
   }
   const stopped=!finding;finding=false;reset();
   if(stopped)setStatus('Stopped looking',false,true);
-  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed, connect, and record it":'No data at any speed. Check the cable and that the output is live',false);
+  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed under Serial settings, connect, and record it":'No data at any speed. Check the cable and that the output is live',false);
+  if(heard&&!stopped)$('d-raw').open=true;
   controls();
 }
 $('find').onclick=async()=>{
@@ -482,7 +495,7 @@ $('std').onclick=()=>run(()=>change(usual(feed)));
 
 /* ---- Recordings ---- */
 $('rec').onclick=()=>{
-  if(!rec){rec=[];$('rec').textContent='Stop and save'}
+  if(!rec){rec=[];recAt=Date.now();showStatus()}
   else{
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(rec));a.download='clock-'+new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19).replace('T','-').replace(/:/g,'')+'.log';a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),10000);rec=null;$('rec').textContent='Record';
@@ -517,5 +530,5 @@ if(serial){
   st={text:"This browser can't read serial adapters. Open the page in Chrome, Edge or Firefox on a computer",ok:false};
 }
 controls();showStatus();
-setInterval(showStatus,1000);arm(null);paint();
+setInterval(showStatus,1000);$('d-feed').open=true;arm(null);paint();
 </script></body></html>
