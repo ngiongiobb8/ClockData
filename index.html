@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clock feed</title>
+<!-- Reads a Tissot or Daktronics scoreboard feed from a USB serial adapter, in the browser.
+     Listen-only: this page never writes to the port, and nothing leaves the computer. -->
+<style>
+:root{--bg:#14171a;--panel:#1d2226;--line:#343c42;--text:#eef1f2;--dim:#9ba7ae;--clock:#ffc44d;--shot:#ff6b57;--pick:#6cc7f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:20px}
+button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:0 0 16px}
+#pick{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--dim);max-width:100%}
+#pick label{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
+#pick button{border-color:var(--line);color:var(--text);padding:7px 10px;font-size:14px}
+#pick #connect{background:var(--pick);border-color:var(--pick);color:#0c1a22;font-weight:600;padding:7px 18px}
+#pick #connect.on{background:none;color:var(--text);border-color:var(--line)}
+#pick[hidden]{display:none}
+select{font:inherit;font-size:14px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0;max-width:100%;cursor:pointer}
+select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
+#status{color:var(--dim);font-size:14px;margin:0}
+#status.bad{color:var(--shot)}
+.board{display:grid;grid-template-columns:1fr 1.5fr 1fr;background:var(--panel);border-radius:10px;padding:20px 12px;align-items:center}
+.col{display:flex;flex-direction:column;align-items:center;min-width:0}
+.slot{display:flex;flex-direction:column;align-items:center;padding:4px 14px;font-variant-numeric:tabular-nums;max-width:100%}
+.slot b{font-weight:700;line-height:1.05;white-space:nowrap}
+.slot span{font-size:13px;color:var(--dim)}
+.slot:hover{border-color:var(--line)}
+.slot.armed{border-color:var(--pick);background:#6cc7f51f}
+.slot.empty b{color:#66727a}
+#s-game b{font-size:clamp(52px,12vw,124px);color:var(--clock)}
+#s-home b,#s-away b{font-size:clamp(40px,9vw,92px)}
+#s-shot b{font-size:clamp(32px,6vw,60px);color:var(--shot)}
+#s-period b{font-size:clamp(32px,6vw,60px)}
+#s-game.empty b,#s-shot.empty b{color:#66727a}
+.fouls b{font-size:26px}
+.pens{font-variant-numeric:tabular-nums;color:var(--clock);font-size:17px;text-align:center}
+.slot:disabled{cursor:default;border-color:transparent}
+[hidden]{display:none!important}
+#raw{margin-top:28px}
+.rawbar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:8px}
+.rawbar h1{margin:0}
+#count{color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}
+.tools button:disabled{color:#66727a;cursor:default}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.tools button{border-color:var(--line);padding:6px 12px;font-size:14px}
+.tools button[aria-pressed=true]{border-color:var(--pick);background:#6cc7f51f}
+#term{height:300px;overflow:auto;margin:0;padding:12px;background:#0c0e10;border:1px solid var(--line);border-radius:8px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#term.hex{white-space:pre;overflow-wrap:normal}
+#term:focus-visible{outline:2px solid var(--pick)}
+#term i{font-style:normal;color:var(--dim)}
+#term u{text-decoration:none;color:var(--pick)}
+.pair{display:flex;gap:12px}
+input{width:100%;max-width:190px;background:none;border:1px solid transparent;border-radius:6px;color:var(--text);font:600 20px/1.3 inherit;font-family:inherit;text-align:center;padding:4px}
+input:hover{border-color:var(--line)}
+#help{min-height:44px;margin:16px 0 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--dim)}
+#help.on{color:var(--pick)}
+#help button{border-color:var(--line);color:var(--text);padding:6px 12px}
+h1{font-size:18px;margin:0 0 4px}
+.row{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row>div:first-child{color:var(--dim);font-size:14px;padding-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-color:var(--line);padding:5px 10px;min-width:36px;min-height:36px;font-family:ui-monospace,Menlo,monospace;font-size:15px;text-align:left;cursor:default}
+.chip small{display:block;font:12px/1.3 -apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--dim)}
+.chip.new{background:#ffc44d2e}
+.chip.used{border-color:var(--clock)}
+.arming .chip{cursor:pointer;border-color:var(--pick)}
+.arming .chip:hover{background:#6cc7f533}
+@media(max-width:560px){main{padding:12px}.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1}.row{grid-template-columns:1fr;gap:4px}}
+</style></head><body><main>
+<div class="top"><p id="status" role="status"></p>
+<div id="pick">
+<label>Clock<select id="feed-type"><option value="tissot">Tissot - NBA<option value="daktronics">Daktronics - NHL<option value="daktv">Daktronics - TV feed</select></label>
+<label>Baud rate<select id="baud"></select></label>
+<label>Data bits<select id="bits"><option>8<option>7</select></label>
+<label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
+<label>Stop bits<select id="stop"><option>1<option>2</select></label>
+<button id="std" hidden>Usual settings</button>
+<button id="find">Find settings</button>
+<button id="connect">Connect</button></div></div>
+<section class="board" aria-label="Scoreboard">
+ <div class="col"><input id="n-away" aria-label="Away team name" maxlength="16">
+  <button class="slot" id="s-away"><b></b><span>Score</span></button>
+  <button class="slot fouls" id="s-awayFouls"><b></b><span>Fouls</span></button>
+  <div class="pens" id="p-away" role="group" aria-label="Away penalties"></div></div>
+ <div class="col mid"><button class="slot" id="s-game"><b></b><span>Game clock</span></button>
+  <div class="pair"><button class="slot" id="s-period"><b></b><span>Period</span></button>
+  <button class="slot" id="s-shot"><b></b><span>Shot clock</span></button></div></div>
+ <div class="col"><input id="n-home" aria-label="Home team name" maxlength="16">
+  <button class="slot" id="s-home"><b></b><span>Score</span></button>
+  <button class="slot fouls" id="s-homeFouls"><b></b><span>Fouls</span></button>
+  <div class="pens" id="p-home" role="group" aria-label="Home penalties"></div></div>
+</section>
+<div id="help" aria-live="polite"></div>
+<h1>Live feed</h1>
+<div id="feed"></div>
+<section id="raw" aria-label="Raw data"><div class="rawbar"><h1>Raw data</h1><span id="count">0 bytes</span>
+<div class="tools"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
+<button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button>
+<button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div></div>
+<pre id="term" tabindex="0" aria-label="Incoming data"></pre></section>
+</main><script>
+const NAMES={game:'game clock',shot:'shot clock',period:'period',home:'home score',away:'away score',homeFouls:'home fouls',awayFouls:'away fouls'};
+const $=id=>document.getElementById(id);
+let saved={};try{saved=JSON.parse(localStorage.getItem('clockboard'))||{}}catch(e){}
+const map=saved.map||{game:['30',4]};
+const teams=saved.teams||{home:'Home',away:'Away'};
+const save=()=>{try{localStorage.setItem('clockboard',JSON.stringify({map,teams}))}catch(e){}};
+const types={};let armed=null,last=0,st={text:'Plug in the adapter, then click Connect',ok:false,idle:true};
+
+for(const t of['home','away']){const i=$('n-'+t);i.value=teams[t];i.oninput=()=>{teams[t]=i.value;save()}}
+for(const s in NAMES)$('s-'+s).onclick=()=>arm(armed===s?null:s);
+addEventListener('keydown',e=>{if(e.key==='Escape')arm(null)});
+
+let seen=false,feed='tissot',dak={},feedNames={};
+const LABELS={game:'game clock',timeout:'timeout clock',homeName:'home name',awayName:'away name',home:'home score',away:'away score',homeTOL:'home timeouts left',awayTOL:'away timeouts left',period:'period',homeSOG:'home shots',awaySOG:'away shots',homeSaves:'home saves',awaySaves:'away saves'};
+const isDak=()=>feed!=='tissot';
+function setFeed(f){
+  if(f===feed)return;feed=f;feedNames={};
+  for(const s in NAMES)$('s-'+s).disabled=isDak();
+  for(const t of['home','away'])$('n-'+t).value=teams[t];
+  $('s-shot').hidden=isDak();
+  for(const t of['home','away'])$('s-'+t+'Fouls').lastChild.textContent=isDak()?'Shots on goal':'Fouls';
+  arm(null);paint();
+}
+function onDak(d){
+  last=Date.now();dak=d;
+
+  for(const t of['home','away']){const n=d[t+'Name'];if(n&&n!==feedNames[t]){feedNames[t]=n;$('n-'+t).value=n}}
+  if(!types.dak){const box=document.createElement('div');box.className='chips';$('feed').replaceChildren(box);types.dak={f:[],chips:[],box,by:{}}}
+  const t=types.dak;
+  for(const k in d){
+    let c=t.by[k];
+    if(!c){if(!d[k])continue;c=t.by[k]=chip(t,'dak',t.chips.length);
+      const m=k.match(/^(home|away)Pen(\d)(Player|Time)$/);
+      c.n.textContent=m?m[1]+' penalty '+m[2]+' '+m[3].toLowerCase():k.startsWith('pos')?'position '+ +k.slice(3):LABELS[k]||k}
+    const v=d[k]||'\u00a0';
+    if(c.v.textContent!==v){c.v.textContent=v;c.el.classList.add('new');clearTimeout(c.timer);c.timer=setTimeout(()=>c.el.classList.remove('new'),700)}
+  }
+  paint();
+}
+// TV feed: one line of text. The clock comes first; the hockey layout after it isn't published, so show it by position
+function onTv(m){
+  last=Date.now();dak={game:m.slice(0,/^.{5}\.\d/.test(m)?7:5)};
+  const t=types.dak||(types.dak={f:[],chips:[]}),box=document.createElement('div');box.className='chips';
+  for(const x of m.matchAll(/\S+/g)){
+    const el=document.createElement('span'),v=document.createElement('span'),n=document.createElement('small');
+    el.className='chip';v.textContent=x[0];
+    n.textContent=x.index<5?'game clock':'character'+(x[0].length>1?'s '+(x.index+1)+'-'+(x.index+x[0].length):' '+(x.index+1));
+    el.append(v,n);box.append(el);
+  }
+  t.box=box;$('feed').replaceChildren(box);paint();
+}
+function pens(){
+  for(const t of['home','away']){
+    const out=[];
+    if(isDak())for(let i=1;i<7;i++){const p=dak[t+'Pen'+i+'Player'],m=dak[t+'Pen'+i+'Time'];if(m&&/[1-9]/.test(m))out.push((p?'#'+p+'  ':'')+m)}
+    const el=$('p-'+t),v=out.join();
+    if((el.dataset.v||'')!==v){el.dataset.v=v;el.replaceChildren(...out.map(x=>{const e=document.createElement('div');e.textContent=x;return e}))}
+  }
+}
+function arm(s){
+  armed=s;document.body.classList.toggle('arming',!!s);
+  for(const k in NAMES)$('s-'+k).classList.toggle('armed',k===s);
+  const h=$('help');h.className=s?'on':'';
+  h.textContent=feed==='daktv'?'This format only fills in the game clock for now. Everything else it sends is in the live feed.':isDak()?'Daktronics numbers fill in by themselves.':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
+  if(s){
+    if(map[s])h.append(btn('Clear '+NAMES[s],()=>{delete map[s];done()}));
+    h.append(btn('Cancel',()=>arm(null)));
+  }
+}
+function btn(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=f;return b}
+function done(){save();arm(null);paint();marks()}
+function paint(){
+  for(const s in NAMES){
+    const m=map[s],el=$('s-'+s);
+    const v=isDak()?dak[s.replace('Fouls','SOG')]:m&&types[m[0]]&&types[m[0]].f[m[1]];
+    const has=v!==undefined&&v.trim()!=='';
+    el.firstChild.textContent=has?v.trim():'--';el.classList.toggle('empty',!has);
+  }
+  pens();
+}
+function marks(){
+  for(const k in types)types[k].chips.forEach((c,i)=>{if(c)c.el.classList.toggle('used',Object.values(map).some(m=>m[0]===k&&m[1]===i))});
+}
+function row(k){
+  const el=document.createElement('div');el.className='row';
+  const a=document.createElement('div');a.textContent='Type '+k;
+  const box=document.createElement('div');box.className='chips';el.append(a,box);
+  const kids=[...$('feed').children],next=kids.find(r=>r.dataset.k.localeCompare(k,undefined,{numeric:true})>0);
+  el.dataset.k=k;$('feed').insertBefore(el,next||null);
+  return types[k]={f:[],chips:[],box};
+}
+function chip(t,k,i){
+  const el=document.createElement('button');el.className='chip';
+  const v=document.createElement('span'),n=document.createElement('small');el.append(v,n);
+  el.onclick=()=>{if(armed){map[armed]=[k,i];done()}};
+  t.box.append(el);return t.chips[i]={el,v,n,ups:0,downs:0,reset:0,max:0,small:true,timer:0};
+}
+// Labels are guesses from how a value moves, so they end in a question mark
+function guess(c,i,v){
+  if(i===3)return'counter';
+  if(/^\s*\d{0,2}:\d\d(\.\d)?\s*$/.test(v))return'clock time';
+  if(c.max<=24&&c.downs>=4&&c.reset)return'shot clock?';
+  if(!c.downs&&c.ups>=2&&c.small)return'score or fouls?';
+  return'';
+}
+function msg(f){
+  last=Date.now();const k=f[2],t=types[k]||row(k),fresh=!t.f.length;
+  for(let i=3;i<f.length;i++){
+    const c=t.chips[i]||chip(t,k,i),old=t.f[i],v=f[i];
+    if(old===v)continue;
+    if(/^\s*\d+(\.\d+)?\s*$/.test(v)){
+      const n=+v;c.max=Math.max(c.max,n);
+      if(old!==undefined&&old.trim()!==''&&!isNaN(old)){
+        const d=n-old;
+        if(d<0)c.downs++;else{c.ups++;if(d>3)c.small=false;if(n===24||n===14)c.reset=1}
+      }
+    }
+    c.v.textContent=v.trim()||'\u00a0';c.n.textContent=v.trim()?guess(c,i,v):'empty';
+    if(!fresh&&i!==3){c.el.classList.add('new');clearTimeout(c.timer);c.timer=setTimeout(()=>c.el.classList.remove('new'),700)}
+  }
+  for(let i=f.length;i<t.chips.length;i++)if(t.chips[i]){t.chips[i].v.textContent='\u00a0';t.chips[i].n.textContent='empty'}
+  t.f=f;if(fresh)marks();paint();
+}
+function showStatus(){
+  const quiet=last?Math.round((Date.now()-last)/1000):0;let s=st.text,ok=st.ok;
+  if(ok&&!last)s+=seen?', receiving data but no complete message yet':', waiting for data';
+  else if(ok&&quiet>=5){s+=', no data for '+quiet+' seconds';ok=false}
+  if($('status').textContent!==s)$('status').textContent=s;
+  $('status').className=ok||st.idle?'':'bad';
+}
+const usual=f=>({baud:{"tissot":115200,"daktronics":19200,"daktv":9600}[f],bits:8,parity:'N',stop:1});
+$('baud').replaceChildren(...[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400].map(b=>new Option(b,b)));
+// Raw view: keeps the last few KB, split into runs that each start with the settings in use
+let runs=[],total=0,view='text',paused=false,dirty=false;
+const CTRL=['NUL','SOH','STX','ETX','EOT','ENQ','ACK','BEL','BS','TAB','LF','VT','FF','CR','SO','SI','DLE','DC1','DC2','DC3','DC4','NAK','SYN','ETB','CAN','EM','SUB','ESC','FS','GS','RS','US'];
+function onRaw(x){
+  if(!runs.length)runs.push({mark:'',b:[]});
+  const b=runs[runs.length-1].b;
+  for(const c of x)b.push(c);
+  total+=x.length;
+  if(paused)return;
+  let keep=4096;
+  for(let i=runs.length-1;i>=0;i--){const n=runs[i].b.length;if(n>keep)runs[i].b.splice(0,n-keep);keep=Math.max(0,keep-n)}
+  runs=runs.filter((x,i)=>x.b.length||i===runs.length-1);dirty=true;
+}
+function mark(t){if(!runs.length||runs[runs.length-1].mark!==t){runs.push({mark:t,b:[]});dirty=true}}
+function textView(b){
+  let o='';
+  b.forEach((c,i)=>{
+    if(c<32)o+='<i>['+CTRL[c]+']</i>';
+    else if(c<127)o+=c===60?'&lt;':c===38?'&amp;':String.fromCharCode(c);
+    else o+='<i>['+c.toString(16).toUpperCase()+']</i>';
+    if(c===3||c===10||c===23||(c===13&&b[i+1]!==10))o+='\n';
+  });
+  return o;
+}
+function hexView(b){
+  const o=[];
+  for(let i=0;i<b.length;i+=16){
+    const x=b.slice(i,i+16);
+    o.push(x.map(c=>c.toString(16).padStart(2,'0')).join(' ').toUpperCase().padEnd(49)+'<i>'+x.map(c=>c<32||c>126?'.':c===60?'&lt;':c===38?'&amp;':String.fromCharCode(c)).join('')+'</i>');
+  }
+  return o.join('\n');
+}
+function drawRaw(){
+  const n=total.toLocaleString()+(total===1?' byte':' bytes')+(paused?' (paused)':'');
+  if($('count').textContent!==n)$('count').textContent=n;
+  if(!dirty||paused)return;dirty=false;
+  const t=$('term'),end=t.scrollHeight-t.scrollTop-t.clientHeight<30,top=t.scrollTop;
+  // Everything here is escaped above; marks are text the script writes about the port
+  t.innerHTML=runs.map(x=>(x.mark?'<u>'+x.mark.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</u>\n':'')+(view==='hex'?hexView:textView)(x.b)).join('\n');
+  t.scrollTop=end?t.scrollHeight:top;
+}
+function setView(v){view=v;$('v-text').setAttribute('aria-pressed',v==='text');$('v-hex').setAttribute('aria-pressed',v==='hex');$('term').className=v==='hex'?'hex':'';const p=paused;paused=false;dirty=true;drawRaw();paused=p}
+$('v-text').onclick=()=>setView('text');$('v-hex').onclick=()=>setView('hex');
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';$('pause').setAttribute('aria-pressed',paused);dirty=true};
+$('clear').onclick=()=>{runs=runs.slice(-1).map(x=>({mark:x.mark,b:[]}));total=0;setView(view)};
+setInterval(drawRaw,100);
+
+/* ---- Decoding ---- */
+const latin=b=>{let o='';for(const c of b)o+=String.fromCharCode(c);return o};
+// Tissot: text messages split by control bytes, with | between fields
+function tissot(synced){
+  let buf='';
+  return b=>{
+    const parts=(buf+latin(b)).split(/[\x00-\x1f\x7f-\x9f]+/);buf=parts.pop().slice(-4096);
+    if(!synced&&parts.length){parts.shift();synced=true} // the first piece may be half a message
+    let good=0;
+    for(const p of parts){const f=p.split('|');if(f.length>=4){msg(f);good++}}
+    return good;
+  };
+}
+// Daktronics All Sport 5000 RTD, hockey: name -> [position, length], positions count from 1
+const HOCKEY={game:[1,5],timeout:[32,8],homeName:[48,20],awayName:[68,20],home:[108,4],away:[112,4],homeTOL:[122,2],awayTOL:[130,2],period:[142,2],homeSOG:[422,3],awaySOG:[468,3],homeSaves:[445,3],awaySaves:[491,3]};
+for(const [t,at] of[['home',226],['away',286]])for(let n=0;n<6;n++){HOCKEY[t+'Pen'+(n+1)+'Player']=[at+n*10,2];HOCKEY[t+'Pen'+(n+1)+'Time']=[at+n*10+2,8]}
+// Packets: 16, 8-byte header, 01, 10-digit address, 02, text, 04, 2-digit checksum, 17
+function daktronics(){
+  let buf='',checked=false;const data=Array(1000).fill(' '),other={};
+  const text=(p,n)=>data.slice(p-1,p-1+n).join('').replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim();
+  function packet(p){
+    const at=p.lastIndexOf('\x16');if(at<0)return 0;
+    const body=p.slice(at+1),addr=body.slice(9,19),sum=body.slice(-2);
+    if(body.length<22||!/^\d{10}$/.test(addr)||!/^[\da-f]{2}$/i.test(sum))return 0;
+    let n=0;for(let i=0;i<body.length-2;i++)n+=body.charCodeAt(i);
+    if(parseInt(sum,16)===n%256)checked=true;else if(checked)return 0; // damaged packet
+    if(addr.startsWith('00421')){
+      const i=+addr.slice(5),x=body.slice(20,-2).split('\x04')[0];
+      if(i+x.length<=data.length){
+        for(let k=0;k<x.length;k++)data[i+k]=x[k];
+        if(x&&!Object.values(HOCKEY).some(([a,l])=>a<=i+1&&i+1<a+l))other[i+1]=x.length;
+      }
+    }
+    return 1;
+  }
+  return b=>{
+    const parts=(buf+latin(b)).split('\x17');buf=parts.pop().slice(-4096);
+    let good=0;for(const p of parts)good+=packet(p);
+    if(good){
+      const now={};
+      for(const k in HOCKEY)now[k]=text(...HOCKEY[k]);
+      for(const p in other)now['pos'+p.padStart(3,'0')]=text(+p,other[p]);
+      onDak(now);
+    }
+    return good;
+  };
+}
+// Adds up to its own checksum: the last two characters, in hex, are the sum of the rest
+const sumOk=p=>{let n=0;for(let i=0;i<p.length-2;i++)n+=p.charCodeAt(i);return /^[\da-f]{2}$/i.test(p.slice(-2))&&parseInt(p.slice(-2),16)===n%256};
+// Daktronics TV feed: 01, one line of text, 2-digit checksum, 04
+const TV=/\x01([\x20-\x7e]{12,200})\x04/g;
+function daktv(){
+  let buf='';
+  return b=>{
+    buf=(buf+latin(b)).slice(-4096);let good=0,end=0;
+    for(const m of buf.matchAll(TV)){end=m.index+m[0].length;if(sumOk(m[1])){onTv(m[1].slice(0,-2));good++}}
+    buf=buf.slice(end);return good;
+  };
+}
+const decoder=synced=>feed==='daktv'?daktv():isDak()?daktronics():tissot(synced);
+// Which format is this? Needs two good messages, so noise can't pass
+function detect(t){
+  const n=(re,ok)=>[...t.matchAll(re)].filter(m=>ok(m[1])).length>1;
+  if(n(/\x16([^\x16\x17]{22,})(?=\x17)/g,p=>/^\d{10}$/.test(p.slice(9,19))&&sumOk(p)))return'daktronics';
+  if(n(TV,sumOk))return'daktv';
+  if(n(/[\x00-\x1f]([\x20-\x7e]+)(?=[\x00-\x1f])/g,p=>/^\d+\|\d+\|\d+\|/.test(p)))return'tissot';
+  return'';
+}
+
+/* ---- Serial port (read only) ---- */
+const set={baud:115200,bits:8,parity:'N',stop:1},serial=navigator.serial;
+let port=null,reader=null,want=false,looping=null,lost=false,playing=0,rec=null,finding=false,chain=Promise.resolve();
+const run=f=>chain=chain.then(f).catch(e=>setStatus('Something went wrong: '+e.message,false)); // one change at a time
+function setStatus(text,ok,idle){st={text,ok,idle:!!idle};if(ok)mark(text);showStatus()}
+function reset(){for(const k in types)delete types[k];$('feed').replaceChildren();dak={};last=0;seen=false;paint()}
+function controls(){
+  const u=usual(feed);for(const k in set)$(k).value=set[k];
+  $('std').hidden=Object.keys(u).every(k=>set[k]===u[k]);$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
+  const on=want||lost||finding;$('find').hidden=!serial||finding;$('feed-type').value=feed;$('connect').textContent=on?'Disconnect':'Connect';$('connect').className=on?'on':'';
+  $('rec').disabled=!want&&!rec;$('open').textContent=playing?'Stop playing':'Play a recording';
+}
+async function start(){
+  playing=0;lost=false;reset();
+  try{
+    await port.open({baudRate:set.baud,dataBits:set.bits,parity:{N:'none',E:'even',O:'odd'}[set.parity],stopBits:set.stop,flowControl:'none',bufferSize:8192});
+  }catch(e){
+    want=false;setStatus("Can't open the adapter. If another program or tab is using it, quit that, then click Connect",false);controls();return;
+  }
+  want=true;setStatus('Listening at '+set.baud+' '+set.bits+set.parity+set.stop,true);controls();
+  looping=listen(port,decoder(false),st.text);
+}
+async function listen(p,dec,normal){
+  let unread=0;
+  while(want&&p.readable){
+    reader=p.readable.getReader();
+    try{
+      for(;;){
+        const{value,done}=await reader.read();if(done)break;
+        if(!want)continue;
+        seen=true;onRaw(value);if(rec)rec.push(value);
+        unread+=value.length;
+        if(dec(value)){unread=0;if(st.text!==normal)setStatus(normal,true)}
+        else if(unread>600&&st.ok)setStatus("Data is arriving but it isn't readable. Click Find settings, or try another baud rate or clock type",false);
+      }
+    }catch(e){ /* a framing or parity error ends this reader; the port hands out a new one */ }
+    finally{reader.releaseLock();reader=null}
+  }
+  try{await p.close()}catch(e){}
+  if(want){want=false;lost=true;setStatus('Adapter unplugged. Plug it back in to carry on',false);controls()}
+}
+async function stop(){
+  want=false;lost=false;if(reader)try{await reader.cancel()}catch(e){}
+  await looping;looping=null;
+}
+async function change(c){Object.assign(set,c);const on=want;if(on)await stop();if(on)await start();else controls()}
+/* ---- Find settings: listen at each speed until a known format shows up ---- */
+const SPEEDS=[19200,9600,115200,38400,57600,4800,2400,1200];
+async function sample(p,ms){
+  let t='',bytes=0,live=true,r=null;
+  const timer=setTimeout(()=>{live=false;if(r)r.cancel().catch(()=>{})},ms),ends=Date.now()+ms;
+  while(live&&finding&&p.readable){
+    r=p.readable.getReader();
+    try{
+      for(;;){
+        const{value,done}=await r.read();if(done)break;
+        bytes+=value.length;onRaw(value);t=(t+latin(value)).slice(-16384);
+        if(detect(t)||!finding){live=false;break}
+      }
+    }catch(e){ /* wrong speeds cause framing errors; keep listening */ }
+    if(!live)try{await r.cancel()}catch(e){}
+    r.releaseLock();r=null;
+    if(Date.now()>=ends)live=false;
+  }
+  clearTimeout(timer);return{type:detect(t),bytes};
+}
+async function find(){
+  playing=0;await stop();reset();finding=true;controls();let heard=0;
+  for(const baud of SPEEDS){
+    if(!finding)break;
+    setStatus('Trying '+baud+' baud',true,true);seen=true;last=Date.now();
+    try{await port.open({baudRate:baud,dataBits:8,parity:'none',stopBits:1,flowControl:'none',bufferSize:8192})}
+    catch(e){finding=false;setStatus("Can't open the adapter. If another program or tab is using it, quit that, then try again",false);controls();return}
+    const got=await sample(port,6000);heard+=got.bytes;
+    try{await port.close()}catch(e){}
+    if(got.type&&finding){finding=false;setFeed(got.type);Object.assign(set,{baud,bits:8,parity:'N',stop:1});await start();return}
+  }
+  const stopped=!finding;finding=false;reset();
+  if(stopped)setStatus('Stopped looking',false,true);
+  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed, connect, and record it":'No data at any speed. Check the cable and that the output is live',false);
+  controls();
+}
+$('find').onclick=async()=>{
+  let p=port;if(!p||!want)try{p=await serial.requestPort()}catch(e){return}
+  run(async()=>{if(p!==port)await stop();port=p;await find()});
+};
+$('connect').onclick=async()=>{
+  if(finding){finding=false;return}
+  if(want||lost)return run(async()=>{await stop();setStatus('Disconnected',false,true);controls()});
+  let p;try{p=await serial.requestPort()}catch(e){return} // the person closed the list
+  run(async()=>{port=p;await start()});
+};
+$('feed-type').onchange=e=>{const f=e.target.value;run(async()=>{playing=0;const on=want;if(on)await stop();reset();setFeed(f);await change(usual(f));if(on)await start()})};
+for(const k of['baud','bits','stop'])$(k).onchange=e=>{const v=+e.target.value;run(()=>change({[k]:v}))};
+$('parity').onchange=e=>{const v=e.target.value;run(()=>change({parity:v}))};
+$('std').onclick=()=>run(()=>change(usual(feed)));
+
+/* ---- Recordings ---- */
+$('rec').onclick=()=>{
+  if(!rec){rec=[];$('rec').textContent='Stop and save'}
+  else{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(rec));a.download='clock-'+new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19).replace('T','-').replace(/:/g,'')+'.log';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000);rec=null;$('rec').textContent='Record';
+  }
+  $('rec').setAttribute('aria-pressed',!!rec);controls();
+};
+$('open').onclick=()=>{if(playing){playing=0;setStatus('Playback stopped',false,true);controls()}else $('file').click()};
+$('file').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  run(async()=>{if(want||lost)await stop();const b=new Uint8Array(await f.arrayBuffer());reset();const t=detect(latin(b.subarray(0,262144)));if(t){setFeed(t);Object.assign(set,usual(t))}play(b,f.name)});
+};
+async function play(b,name){
+  const id=playing=Date.now(),dec=decoder(true),isCtl=c=>c<32||(c>126&&c<160);let at=0,n=0;
+  setStatus('Playing '+name,true);controls();
+  for(let i=0;i<b.length;i++){
+    if(!isCtl(b[i])||(i+1<b.length&&isCtl(b[i+1])))continue;
+    const x=b.subarray(at,i+1);at=i+1;seen=true;onRaw(x);
+    if(dec(x)){n++;await new Promise(r=>setTimeout(r,100));if(playing!==id)return}
+  }
+  playing=0;setStatus(n?'Finished playing '+name:"Nothing readable in "+name+". Check the clock type",false,!!n);controls();
+}
+
+addEventListener('beforeunload',e=>{if(rec)e.preventDefault()}); // an unsaved recording would be lost
+
+/* ---- Start ---- */
+if(serial){
+  serial.addEventListener('connect',e=>{if(lost)run(async()=>{port=e.target;await start()})});
+  // Reopen the adapter this page was already allowed to use
+  serial.getPorts().then(p=>{if(p.length===1&&!want)run(async()=>{port=p[0];await start()})}).catch(()=>{});
+}else{
+  $('connect').disabled=true;$('connect').style.opacity=.5;
+  st={text:"This browser can't read serial adapters. Open the page in Chrome, Edge or Firefox on a computer",ok:false};
+}
+controls();showStatus();
+setInterval(showStatus,1000);arm(null);paint();
+</script></body></html>
