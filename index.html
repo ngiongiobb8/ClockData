@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Clock feed</title>
-<!-- Reads a Tissot or Daktronics scoreboard feed from a USB serial adapter, in the browser.
+<!-- Reads a Tissot, OES or Daktronics scoreboard feed from a USB serial adapter, in the browser.
      Listen-only: this page never writes to the port, and nothing leaves the computer. -->
 <style>
 :root{--bg:#14171a;--panel:#1d2226;--line:#343c42;--text:#eef1f2;--dim:#9ba7ae;--clock:#ffc44d;--shot:#ff6b57;--pick:#6cc7f5}
@@ -72,7 +72,7 @@ h1{font-size:18px;margin:0 0 4px}
 </style></head><body><main>
 <div class="top"><p id="status" role="status"></p>
 <div id="pick">
-<label>Clock<select id="feed-type"><option value="tissot">Tissot - NBA<option value="daktronics">Daktronics - NHL<option value="daktv">Daktronics - TV feed</select></label>
+<label>Clock<select id="feed-type"><option value="tissot">Tissot - NBA<option value="oes">OES - NHL<option value="daktronics">Daktronics - NHL<option value="daktv">Daktronics - TV feed</select></label>
 <label>Baud rate<select id="baud"></select></label>
 <label>Data bits<select id="bits"><option>8<option>7</select></label>
 <label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
@@ -165,7 +165,7 @@ function arm(s){
   armed=s;document.body.classList.toggle('arming',!!s);
   for(const k in NAMES)$('s-'+k).classList.toggle('armed',k===s);
   const h=$('help');h.className=s?'on':'';
-  h.textContent=feed==='daktv'?'This format only fills in the game clock for now. Everything else it sends is in the live feed.':isDak()?'Daktronics numbers fill in by themselves.':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
+  h.textContent=feed==='daktv'?'This format only fills in the game clock for now. Everything else it sends is in the live feed.':isDak()?'These numbers fill in by themselves.':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
   if(s){
     if(map[s])h.append(btn('Clear '+NAMES[s],()=>{delete map[s];done()}));
     h.append(btn('Cancel',()=>arm(null)));
@@ -232,7 +232,7 @@ function showStatus(){
   if($('status').textContent!==s)$('status').textContent=s;
   $('status').className=ok||st.idle?'':'bad';
 }
-const usual=f=>({baud:{"tissot":115200,"daktronics":19200,"daktv":9600}[f],bits:8,parity:'N',stop:1});
+const usual=f=>({baud:{"tissot":115200,"daktronics":19200,"daktv":9600,"oes":9600}[f],bits:8,parity:'N',stop:1});
 $('baud').replaceChildren(...[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400].map(b=>new Option(b,b)));
 // Raw view: keeps the last few KB, split into runs that each start with the settings in use
 let runs=[],total=0,view='text',paused=false,dirty=false;
@@ -340,11 +340,44 @@ function daktv(){
     buf=buf.slice(end);return good;
   };
 }
-const decoder=synced=>feed==='daktv'?daktv():isDak()?daktronics():tissot(synced);
-// Which format is this? Needs two good messages, so noise can't pass
+// OES: 02, 't', text, checksum, 0D. Digits can carry a flag in the top bit, and ':' is a blank digit
+const OES=/\x02(t[^\x02\r]{20,130})\r/g;
+const oesOk=p=>{let n=2;for(let i=0;i<p.length-1;i++)n+=p.charCodeAt(i);n&=127;return p.charCodeAt(p.length-1)===(n<32?n+32:n)};
+// Layouts by message length: first shots digit, first penalty digit, player numbers sent or not
+const OES_HOCKEY={43:[18,22,true],42:[11,19,true],34:[11,19,false]};
+function oes(){
+  let buf='';
+  function show(p){
+    const c=[...'\x02'+p.slice(0,-1)].map(x=>{const v=String.fromCharCode(x.charCodeAt(0)&127);return v===':'||v<' '?' ':v});
+    const at=(i,n)=>c.slice(i,i+n).join('').trim(),d={};
+    d.game=at(5,1)?(at(2,2)||'0')+':'+c[4].replace(' ','0')+c[5]:at(2,2)||at(4,1)?(at(2,2)||'0')+'.'+(at(4,1)||'0'):'';
+    const lay=OES_HOCKEY[p.length];
+    if(!lay){for(let i=6;i<c.length;i++)if(c[i]!==' ')d['pos'+String(i+1).padStart(3,'0')]=c[i];onDak(d);return}
+    const[shots,pen,players]=lay,w=players?5:3;
+    d.period=at(6,1);d.home=at(7,2);d.away=at(9,2);d.homeSOG=at(shots,2);d.awaySOG=at(shots+2,2);
+    ['home','away'].forEach((t,k)=>{for(let n=0;n<2;n++){
+      const i=pen+(k*2+n)*w,m=i+(players?2:0);
+      d[t+'Pen'+(n+1)+'Player']=players?at(i,2):'';
+      d[t+'Pen'+(n+1)+'Time']=at(m,3)?(at(m,1)||'0')+':'+c[m+1].replace(' ','0')+c[m+2].replace(' ','0'):'';
+    }});
+    // Not decoded yet: shown by position so they can be matched up later
+    const from=shots===11?15:11,to=shots===11?pen:shots;
+    for(let i=from;i<to;i++)d['pos'+String(i+1).padStart(3,'0')]=c[i].trim();
+    for(let i=pen+4*w;i<c.length;i++)d['pos'+String(i+1).padStart(3,'0')]=c[i].trim();
+    onDak(d);
+  }
+  return b=>{
+    buf=(buf+latin(b)).slice(-4096);let good=0,end=0;
+    for(const m of buf.matchAll(OES)){end=m.index+m[0].length;if(oesOk(m[1])){show(m[1]);good++}}
+    buf=buf.slice(end);return good;
+  };
+}
+const decoder=synced=>feed==='oes'?oes():feed==='daktv'?daktv():isDak()?daktronics():tissot(synced);
+// Which format is this? Needs two good messages, so noise can't pass. One OES hockey message is enough: its length and checksum must both fit
 function detect(t){
   const n=(re,ok)=>[...t.matchAll(re)].filter(m=>ok(m[1])).length>1;
   if(n(/\x16([^\x16\x17]{22,})(?=\x17)/g,p=>/^\d{10}$/.test(p.slice(9,19))&&sumOk(p)))return'daktronics';
+  if(n(OES,oesOk)||[...t.matchAll(OES)].some(m=>OES_HOCKEY[m[1].length]&&oesOk(m[1])))return'oes';
   if(n(TV,sumOk))return'daktv';
   if(n(/[\x00-\x1f]([\x20-\x7e]+)(?=[\x00-\x1f])/g,p=>/^\d+\|\d+\|\d+\|/.test(p)))return'tissot';
   return'';
