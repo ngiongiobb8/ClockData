@@ -12,10 +12,10 @@ main{max-width:1080px;margin:0 auto;padding:20px}
 button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:0 0 20px}
-#pick,.fields{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+#pick{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 label{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%;font-size:13px;color:var(--dim)}
-#pick button,.fields button,.bar button,#help button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
-#pick button:hover,.fields button:hover,.bar button:not(:disabled):hover{border-color:var(--dim)}
+#pick button,.bar button,#help button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
+#pick button:hover,.bar button:not(:disabled):hover{border-color:var(--dim)}
 #pick #connect{background:var(--pick);border-color:var(--pick);color:#0c1a22;font-weight:600;min-width:112px}
 #pick #connect.on{background:none;color:var(--text);border-color:var(--line)}
 select{font:inherit;font-size:15px;min-height:40px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0;max-width:100%;cursor:pointer}
@@ -25,6 +25,13 @@ select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 #status.live::before{background:#5fd08a}
 #status.bad{color:var(--shot)}
 #status.bad::before{background:var(--shot)}
+#how{display:flex;align-items:flex-end;gap:10px 12px;flex-wrap:wrap;margin:0 0 16px;padding:14px 18px;border:1px solid var(--line);border-radius:10px}
+#how.ok{border-color:#5fd08a}
+#how-title{margin:0;flex-basis:100%;font-size:14px;color:var(--dim)}
+#how.ok #how-title{color:#5fd08a}
+#how button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
+#how button:hover{border-color:var(--dim)}
+#copy{margin-left:auto}
 .board{display:grid;grid-template-columns:1fr 1.5fr 1fr;background:var(--panel);border-radius:10px;padding:28px 12px;align-items:start}
 .col{display:flex;flex-direction:column;align-items:center;min-width:0}
 .slot{display:flex;flex-direction:column;align-items:center;padding:4px 14px;font-variant-numeric:tabular-nums;max-width:100%}
@@ -77,13 +84,19 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 .chip.used{border-color:var(--clock)}
 .arming .chip{cursor:pointer;border-color:var(--pick)}
 .arming .chip:hover{background:#6cc7f533}
-@media(max-width:560px){main{padding:16px}#pick label{flex:1 1 100%}#pick button{flex:1}.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1}.row{grid-template-columns:1fr;gap:4px}}
+@media(max-width:560px){main{padding:16px}#pick,#pick button{flex:1}#how label{flex:1 1 40%}.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1}.row{grid-template-columns:1fr;gap:4px}}
 </style></head><body><main>
 <header class="top"><div><h1>ClockData</h1><p id="status" role="status"></p></div>
 <div id="pick">
-<label>Clock<select id="feed-type"><option value="tissot">Tissot<option value="oes">OES<option value="daktronics">Daktronics</select></label>
 <button id="find">Find settings</button>
 <button id="connect">Connect</button></div></header>
+<section id="how" aria-label="Settings"><p id="how-title"></p>
+<label>Clock<select id="feed-type"><option value="tissot">Tissot<option value="oes">OES<option value="daktronics">Daktronics</select></label>
+<label>Baud rate<select id="baud"></select></label>
+<label>Data bits<select id="bits"><option>8<option>7</select></label>
+<label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
+<label>Stop bits<select id="stop"><option>1<option>2</select></label>
+<button id="std" hidden>Usual settings</button><button id="copy">Copy settings</button></section>
 <section class="board" aria-label="Scoreboard">
  <div class="col"><input id="n-away" aria-label="Away team name" maxlength="16">
   <button class="slot" id="s-away"><b></b><span>Score</span></button>
@@ -100,13 +113,7 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 <div class="bar"><button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div>
 <div id="help" aria-live="polite"></div>
 <details id="d-feed"><summary>Live feed</summary><div id="feed"></div></details>
-<details id="d-serial"><summary>Serial settings <span id="serial-now"></span></summary><div class="fields">
-<label>Baud rate<select id="baud"></select></label>
-<label>Data bits<select id="bits"><option>8<option>7</select></label>
-<label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
-<label>Stop bits<select id="stop"><option>1<option>2</select></label>
-<button id="std" hidden>Usual settings</button></div></details>
-<details id="d-raw"><summary>Raw data <span id="count">0 bytes</span></summary>
+<details id="d-raw" open><summary>Raw data <span id="count">0 bytes</span></summary>
 <div class="bar"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
 <button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
 <pre id="term" tabindex="0" aria-label="Incoming data"></pre></details>
@@ -241,6 +248,7 @@ function showStatus(){
   if(ok&&!last)s+=seen?', receiving data but no complete message yet':', waiting for data';
   else if(ok&&quiet>=5){s+=', no data for '+quiet+' seconds';ok=false}
   if($('status').textContent!==s)$('status').textContent=s;
+  how();
   $('status').className=st.idle?'':ok?(last?'live':''):'bad';
   if(rec){const t=Math.floor((Date.now()-recAt)/1000);$('rec').textContent='Stop and save  '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 }
@@ -354,7 +362,7 @@ function daktv(){
   };
 }
 // Daktronics consoles send one of two formats, told apart by their framing and checksums
-function dakAny(){const a=daktronics(),b=daktv();return x=>a(x)+b(x)}
+function dakAny(){const a=daktronics(),b=daktv();return x=>{const p=a(x),q=b(x);if(p||q){const k=p?' (RTD)':' (TV feed)';if(k!==dakKind){dakKind=k;how()}}return p+q}}
 // OES: 02, 't', text, checksum, 0D. Digits can carry a flag in the top bit, and ':' is a blank digit
 const OES=/\x02(t[^\x02\r]{20,130})\r/g;
 const oesOk=p=>{let n=2;for(let i=0;i<p.length-1;i++)n+=p.charCodeAt(i);n&=127;return p.charCodeAt(p.length-1)===(n<32?n+32:n)};
@@ -388,6 +396,17 @@ function oes(){
   };
 }
 const decoder=synced=>feed==='oes'?oes():isDak()?dakAny():tissot(synced);
+// The answer people come for: the format and serial settings that read this clock
+let dakKind='';
+const howRows=()=>[['Clock',{tissot:'Tissot',oes:'OES',daktronics:'Daktronics'+dakKind}[feed]],['Baud rate',set.baud],['Data bits',set.bits],['Parity',{N:'None',E:'Even',O:'Odd'}[set.parity]],['Stop bits',set.stop],['Flow control','None']];
+function how(){
+  const ok=want&&readable&&st.ok&&last&&Date.now()-last<5000,t=ok?'These settings are reading the clock'+(dakKind?'. Format: Daktronics'+dakKind:''):playing?'Usual settings for this format. A recording doesn\u2019t store the speed':finding?'Looking for the right settings':want?'Trying these settings':'Not connected. These settings will be used';
+  $('how').className=ok?'ok':'';if($('how-title').textContent!==t)$('how-title').textContent=t;
+}
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(howRows().map(x=>x.join(': ')).join('\n'));$('copy').textContent='Copied'}catch(e){$('copy').textContent="Couldn't copy"}
+  setTimeout(()=>$('copy').textContent='Copy settings',1500);
+};
 // Which format is this? Needs two good messages, so noise can't pass. One OES hockey message is enough: its length and checksum must both fit
 function detect(t){
   const n=(re,ok)=>[...t.matchAll(re)].filter(m=>ok(m[1])).length>1;
@@ -409,10 +428,10 @@ const set={baud:115200,bits:8,parity:'N',stop:1},serial=navigator.serial;
 let port=null,reader=null,want=false,looping=null,lost=false,playing=0,rec=null,recAt=0,finding=false,chain=Promise.resolve();
 const run=f=>chain=chain.then(f).catch(e=>setStatus('Something went wrong: '+e.message,false)); // one change at a time
 function setStatus(text,ok,idle){st={text,ok,idle:!!idle};if(ok)mark(text);showStatus()}
-function reset(){for(const k in types)delete types[k];$('feed').replaceChildren();dak={};last=0;seen=false;paint()}
+function reset(){dakKind='';for(const k in types)delete types[k];$('feed').replaceChildren();dak={};last=0;seen=false;paint()}
 function controls(){
   const u=usual(feed);for(const k in set)$(k).value=set[k];
-  $('serial-now').textContent=set.baud+' '+set.bits+set.parity+set.stop;$('std').hidden=Object.keys(u).every(k=>set[k]===u[k]||(k==='baud'&&feed==='daktronics'&&set[k]===9600));$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
+  $('std').hidden=Object.keys(u).every(k=>set[k]===u[k]||(k==='baud'&&feed==='daktronics'&&set[k]===9600));$('std').title=u.baud+', 8 data bits, no parity, 1 stop bit';
   const on=want||lost||finding;$('find').hidden=!serial||finding;$('feed-type').value=feed;$('connect').textContent=on?'Disconnect':'Connect';$('connect').className=on?'on':'';
   $('rec').disabled=!want&&!rec;$('open').textContent=playing?'Stop playing':'Play a recording';
 }
@@ -436,7 +455,7 @@ async function listen(p,dec,normal){
         if(!want)continue;
         seen=true;noise++;onRaw(value);if(rec)rec.push(value);
         unread+=value.length;
-        if(dec(value)){unread=0;readable=true;if(st.text!==normal)setStatus(normal,true)}
+        if(dec(value)){unread=0;if(!readable){readable=true;how()}if(st.text!==normal)setStatus(normal,true)}
         else if(unread>600&&st.ok)setStatus("Data is arriving but it isn't readable. Click Find settings, or try another clock type or baud rate",false);
       }
     }catch(e){noise++} // a framing or parity error ends this reader; the port hands out a new one
@@ -474,16 +493,16 @@ async function find(){
   playing=0;await stop();reset();finding=true;controls();let heard=0;
   for(const baud of SPEEDS){
     if(!finding)break;
-    setStatus('Trying '+baud+' baud',true,true);seen=true;last=Date.now();
+    set.baud=baud;controls();setStatus('Trying '+baud+' baud',true,true);seen=true;last=Date.now();
     try{await port.open({baudRate:baud,dataBits:8,parity:'none',stopBits:1,flowControl:'none',bufferSize:8192})}
     catch(e){finding=false;setStatus("Can't open the adapter. If another program or tab is using it, quit that, then try again",false);controls();return}
     const got=await sample(port,6000);heard+=got.bytes;
     try{await port.close()}catch(e){}
     if(got.type&&finding){finding=false;swaps=9;setFeed(got.type);Object.assign(set,{baud,bits:8,parity:'N',stop:1});await start();return}
   }
-  const stopped=!finding;finding=false;reset();
+  const stopped=!finding;finding=false;reset();Object.assign(set,usual(feed));
   if(stopped)setStatus('Stopped looking',false,true);
-  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed under Serial settings, connect, and record it":'No data at any speed. Check the cable and that the output is live',false);
+  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed, connect, and record it":'No data at any speed. Check the cable and that the output is live',false);
   if(heard&&!stopped)$('d-raw').open=true;
   controls();
 }
