@@ -150,8 +150,7 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 <li>Add a null modem adapter, or take it out if you have one. It swaps the send and receive wires.</li>
 <li>Try another output, cable or port.</li></ul></section>
 <section><h3>Bytes arrive but make no sense</h3><ul>
-<li>Click Find settings. It tries the common speeds, always with 8 data bits, no parity and 1 stop bit.</li>
-<li>If that finds nothing, try 7 data bits with even or odd parity by hand.</li>
+<li>Click Find settings. It tries the most common settings first (8N1), checks for 7E1 and 7O1 at the same speeds, then tries 8E1 and 8O1. That can take about a minute and a half.</li>
 <li>Check whether the output is RS-232 or RS-422. They need different adapters, and RS-422 can also have its + and − wires swapped.</li>
 <li>It may be a format this page doesn't know. Record it so it can be worked out later.</li></ul></section>
 <section><h3>The adapter won't connect</h3><ul>
@@ -581,8 +580,21 @@ async function stop(){
 }
 async function change(c){Object.assign(set,c);const on=want;if(on)await stop();if(on)await start();else controls()}
 /* ---- Find settings: listen at each speed until a known format shows up ---- */
-const SPEEDS=[19200,9600,115200,38400,57600,4800,2400,1200];
-async function sample(p,ms){
+// Known clocks first, then other common speeds, all listened to at 8N1. A second round with a parity bit only runs if bytes arrived
+const SPEEDS=[9600,19200,115200,38400,57600,4800,2400,1200];
+const TRIES=[...SPEEDS.map(b=>[b,'N',6000]),...SPEEDS.slice(0,6).flatMap(b=>[[b,'E',4000],[b,'O',4000]])];
+// 7 data bits plus parity takes as long on the wire as 8N1, so at 8N1 it arrives as text with the parity in the top bit.
+// Strip that bit, look for a format, and tell which parity it was from the bytes themselves
+function detectAs(t,parity){
+  const type=detect(t);if(type)return{type,bits:8,parity,stop:1};
+  if(parity!=='N')return null;
+  const seven=[...t].map(c=>String.fromCharCode(c.charCodeAt(0)&127)).join(''),t7=detect(seven);if(!t7)return null;
+  const tail=[...t.slice(-400)].map(c=>c.charCodeAt(0));let odd=0,top=0;
+  for(const c of tail){let n=0;for(let x=c;x;x>>=1)n+=x&1;odd+=n&1;top+=c>>7}
+  const n=tail.length,all=x=>x>=n*.97;
+  return all(n-odd)?{type:t7,bits:7,parity:'E',stop:1}:all(odd)?{type:t7,bits:7,parity:'O',stop:1}:all(top)?{type:t7,bits:7,parity:'N',stop:2}:null;
+}
+async function sample(p,ms,parity){
   let t='',bytes=0,live=true,r=null;
   const timer=setTimeout(()=>{live=false;if(r)r.cancel().catch(()=>{})},ms),ends=Date.now()+ms;
   while(live&&finding&&p.readable){
@@ -591,25 +603,25 @@ async function sample(p,ms){
       for(;;){
         const{value,done}=await r.read();if(done)break;
         bytes+=value.length;onRaw(value);t=(t+latin(value)).slice(-16384);
-        if(detect(t)||!finding){live=false;break}
+        if(detectAs(t,parity)||!finding){live=false;break}
       }
-    }catch(e){ /* wrong speeds cause framing errors; keep listening */ }
+    }catch(e){bytes++} // wrong settings cause framing and parity errors; keep listening
     if(!live)try{await r.cancel()}catch(e){}
     r.releaseLock();r=null;
     if(Date.now()>=ends)live=false;
   }
-  clearTimeout(timer);return{type:detect(t),bytes};
+  clearTimeout(timer);return{hit:detectAs(t,parity),bytes};
 }
 async function find(){
   playing=0;await stop();reset();finding=true;controls();let heard=0;
-  for(const baud of SPEEDS){
-    if(!finding)break;
-    set.baud=baud;controls();setStatus('Trying '+baud+' baud',true,true);seen=true;last=Date.now();
-    try{await port.open({baudRate:baud,dataBits:8,parity:'none',stopBits:1,flowControl:'none',bufferSize:8192})}
+  for(const[baud,parity,ms]of TRIES){
+    if(!finding||(parity!=='N'&&!heard))break;
+    Object.assign(set,{baud,bits:8,parity,stop:1});controls();setStatus('Trying '+baud+' baud'+(parity==='N'?'':parity==='E'?', even parity':', odd parity'),true,true);seen=true;last=Date.now();
+    try{await port.open({baudRate:baud,dataBits:8,parity:{N:'none',E:'even',O:'odd'}[parity],stopBits:1,flowControl:'none',bufferSize:8192})}
     catch(e){finding=false;setStatus("Can't open the adapter. If another program or tab is using it, quit that, then try again",false);controls();return}
-    const got=await sample(port,6000);heard+=got.bytes;
+    const got=await sample(port,ms,parity);heard+=got.bytes;
     try{await port.close()}catch(e){}
-    if(got.type&&finding){finding=false;swaps=9;setFeed(got.type);Object.assign(set,{baud,bits:8,parity:'N',stop:1});await start();return}
+    if(got.hit&&finding){const{type,...how}=got.hit;finding=false;swaps=9;setFeed(type);Object.assign(set,{baud},how);await start();return}
   }
   const stopped=!finding;finding=false;reset();Object.assign(set,usual(feed));
   if(stopped)setStatus('Stopped looking',false,true);
