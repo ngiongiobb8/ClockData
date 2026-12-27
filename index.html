@@ -8,7 +8,7 @@
 :root{--bg:#14171a;--panel:#1d2226;--line:#343c42;--text:#eef1f2;--dim:#9ba7ae;--clock:#ffc44d;--shot:#ff6b57;--pick:#6cc7f5}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,"Helvetica Neue",Arial,sans-serif}
-main{max-width:1080px;margin:0 auto;padding:20px}
+main{max-width:1240px;margin:0 auto;padding:20px}
 button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:0 0 20px}
@@ -16,8 +16,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pick);outline-o
 label{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%;font-size:13px;color:var(--dim)}
 #pick button,.bar button,#help button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
 #pick button:hover,.bar button:not(:disabled):hover{border-color:var(--dim)}
-#pick #connect{background:var(--pick);border-color:var(--pick);color:#0c1a22;font-weight:600;min-width:112px}
-#pick #connect.on{background:none;color:var(--text);border-color:var(--line)}
+#pick #find{background:var(--pick);border-color:var(--pick);color:#0c1a22;font-weight:600}
+#pick #find:hover{background:#8ad3f8;border-color:#8ad3f8}
+#pick #connect{min-width:112px}
 select{font:inherit;font-size:15px;min-height:40px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0;max-width:100%;cursor:pointer}
 select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 #status{color:var(--dim);font-size:14px;margin:0}
@@ -32,20 +33,30 @@ select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 #how button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
 #how button:hover{border-color:var(--dim)}
 #copy{margin-left:auto}
-.board{display:grid;grid-template-columns:1fr 1.5fr 1fr;background:var(--panel);border-radius:10px;padding:28px 12px;align-items:start}
+#about{margin:0 0 16px;max-width:85ch;font-size:15px;color:var(--dim)}
+a{color:var(--pick)}a:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
+.data{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+@media(max-width:900px){.data{grid-template-columns:minmax(0,1fr)}}
+#trouble{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+#trouble h2{font-size:18px;margin:0 0 14px}
+#trouble div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px 32px}
+#trouble h3{font-size:15px;margin:0 0 6px}
+#trouble ul{margin:0;padding-left:18px;font-size:15px;color:var(--dim)}
+#trouble li{margin-bottom:6px}
+.board{display:grid;grid-template-columns:1fr 1.5fr 1fr;background:var(--panel);border-radius:10px;padding:14px 12px;align-items:start}
 .col{display:flex;flex-direction:column;align-items:center;min-width:0}
-.slot{display:flex;flex-direction:column;align-items:center;padding:4px 14px;font-variant-numeric:tabular-nums;max-width:100%}
+.slot{display:flex;flex-direction:column;align-items:center;padding:2px 12px;font-variant-numeric:tabular-nums;max-width:100%}
 .slot b{font-weight:700;line-height:1.05;white-space:nowrap}
 .slot span{font-size:13px;color:var(--dim)}
 .slot:hover{border-color:var(--line)}
 .slot.armed{border-color:var(--pick);background:#6cc7f51f}
 .slot.empty b{color:#66727a}
-#s-game b{font-size:clamp(52px,12vw,124px);color:var(--clock)}
-#s-home b,#s-away b{font-size:clamp(40px,9vw,92px)}
-#s-shot b{font-size:clamp(32px,6vw,60px);color:var(--shot)}
-#s-period b{font-size:clamp(32px,6vw,60px)}
+#s-game b{font-size:clamp(48px,7vw,80px);color:var(--clock)}
+#s-home b,#s-away b{font-size:clamp(38px,5vw,56px)}
+#s-shot b{font-size:clamp(28px,3.4vw,38px);color:var(--shot)}
+#s-period b{font-size:clamp(28px,3.4vw,38px)}
 #s-game.empty b,#s-shot.empty b{color:#66727a}
-.fouls b{font-size:26px}
+.fouls b{font-size:22px}
 .pens{font-variant-numeric:tabular-nums;color:var(--clock);font-size:17px;text-align:center}
 .slot:disabled{cursor:default;border-color:transparent}
 [hidden]{display:none!important}
@@ -54,7 +65,6 @@ select:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
 .bar button[aria-pressed=true]{border-color:var(--pick);background:#6cc7f51f}
 .bar #rec[aria-pressed=true]{border-color:var(--shot);background:#ff6b571f;font-variant-numeric:tabular-nums}
 details{border-top:1px solid var(--line)}
-details:last-of-type{border-bottom:1px solid var(--line)}
 summary{padding:14px 4px;font-weight:600;cursor:pointer;border-radius:6px}
 summary span{font-weight:400;font-size:14px;color:var(--dim);margin-left:8px;font-variant-numeric:tabular-nums}
 summary:focus-visible{outline:2px solid var(--pick)}
@@ -99,6 +109,7 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 <div id="pick">
 <button id="find">Find settings</button>
 <button id="connect">Connect</button></div></header>
+<p id="about">See the data coming out of a scoreboard clock, and get the serial settings that read it. You need Chrome or Edge on a computer, a USB serial adapter and a spare output from the clock. The page only listens: it never sends anything to the clock, and nothing leaves your computer. <a href="#trouble">Nothing showing up?</a></p>
 <section id="how" aria-label="Settings"><p id="how-title"></p>
 <label>Clock<select id="feed-type"><option value="tissot">Tissot<option value="oes">OES<option value="daktronics">Daktronics</select></label>
 <label>League<select id="league"><option>NHL<option>NBA</select></label>
@@ -122,15 +133,31 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 </section>
 <div class="bar"><button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div>
 <div id="help" aria-live="polite"></div>
+<div class="data">
+<details id="d-raw" open><summary>Raw data <span id="count">0 bytes</span></summary>
+<div class="bar"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
+<button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
+<pre id="term" tabindex="0" aria-label="Incoming data"></pre></details>
 <details id="d-feed" open><summary>Live feed</summary>
 <div id="naming"><p id="name-hint">Click a value to say what it is. Your choices are saved in this browser.</p>
 <form id="rename" hidden><label for="stat" id="rename-for"></label><select id="stat"></select><input id="new-name" aria-label="Your own name" placeholder="Type a name" maxlength="40" autocomplete="off"><button>Save</button><button type="button" id="name-reset">Use original</button><button type="button" id="name-cancel">Cancel</button></form>
 <button id="copy-names" hidden>Copy my names</button></div>
 <div id="feed"></div></details>
-<details id="d-raw" open><summary>Raw data <span id="count">0 bytes</span></summary>
-<div class="bar"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
-<button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
-<pre id="term" tabindex="0" aria-label="Incoming data"></pre></details>
+</div>
+<section id="trouble"><h2>If nothing shows up</h2><div>
+<section><h3>The byte count stays at 0</h3><ul>
+<li>Make sure the output is live and the clock is powered on. Some clocks send only when something changes, so try while it's running.</li>
+<li>Add a null modem adapter, or take it out if you have one. It swaps the send and receive wires.</li>
+<li>Try another output, cable or port.</li></ul></section>
+<section><h3>Bytes arrive but make no sense</h3><ul>
+<li>Click Find settings. It tries the common speeds, always with 8 data bits, no parity and 1 stop bit.</li>
+<li>If that finds nothing, try 7 data bits with even or odd parity by hand.</li>
+<li>Check whether the output is RS-232 or RS-422. They need different adapters, and RS-422 can also have its + and − wires swapped.</li>
+<li>It may be a format this page doesn't know. Record it so it can be worked out later.</li></ul></section>
+<section><h3>The adapter won't connect</h3><ul>
+<li>Close anything else using it, such as PuTTY, screen or another tab with this page.</li>
+<li>If it isn't in the list, unplug it and plug it back in. Some adapters need a driver from their maker.</li>
+<li>Safari, iPhones and iPads can't read serial adapters.</li></ul></section></div></section>
 </main><script>
 const SLOTS=['game','shot','period','home','away','homeFouls','awayFouls','homeTOL','awayTOL'];
 // What each league's board shows, then other usual stats to pick a name from
@@ -145,7 +172,7 @@ const assign=saved.assign||{},names=saved.names||{},leagues=saved.leagues||{};
 if(saved.map&&!saved.assign){const a=assign['tissot|NBA']={};for(const k in saved.map)a[k]='tissot:'+saved.map[k].join(':')}
 const teams=saved.teams||{home:'Home',away:'Away'};
 const save=()=>{try{localStorage.setItem('clockboard',JSON.stringify({assign,names,leagues,teams,feed}))}catch(e){}};
-const types={};let armed=null,last=0,st={text:'Plug in the adapter, then click Connect',ok:false,idle:true};
+const types={};let armed=null,last=0,st={text:'Plug in the adapter, then click Find settings',ok:false,idle:true};
 
 for(const t of['home','away']){const i=$('n-'+t);i.value=teams[t];i.oninput=()=>{teams[t]=i.value;save()}}
 for(const s of SLOTS)$('s-'+s).onclick=()=>arm(armed===s?null:s);
@@ -586,7 +613,7 @@ async function find(){
   }
   const stopped=!finding;finding=false;reset();Object.assign(set,usual(feed));
   if(stopped)setStatus('Stopped looking',false,true);
-  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed, connect, and record it":'No data at any speed. Check the cable and that the output is live',false);
+  else setStatus(heard?"Data is arriving, but it isn't a format this page knows. Pick a speed, connect, and record it":'No data at any speed. See If nothing shows up, below',false);
   if(heard&&!stopped)$('d-raw').open=true;
   controls();
 }
