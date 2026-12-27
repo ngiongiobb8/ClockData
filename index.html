@@ -66,7 +66,7 @@ details>.bar{margin-top:0;margin-bottom:10px}
 #term:focus-visible{outline:2px solid var(--pick)}
 #term i{font-style:normal;color:var(--dim)}
 #term u{text-decoration:none;color:var(--pick)}
-.pair{display:flex;gap:12px}
+.pair{display:flex;gap:4px 12px;flex-wrap:wrap;justify-content:center;max-width:100%}
 input{width:100%;max-width:190px;background:none;border:1px solid transparent;border-radius:6px;color:var(--text);font:600 20px/1.3 inherit;font-family:inherit;text-align:center;padding:4px}
 input:hover{border-color:var(--line)}
 #help{margin:0 0 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--dim)}
@@ -78,8 +78,17 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 .row{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 .row>div:first-child{color:var(--dim);font-size:14px;padding-top:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border-color:var(--line);padding:5px 10px;min-width:36px;min-height:36px;font-family:ui-monospace,Menlo,monospace;font-size:15px;text-align:left;cursor:default}
+.chip{border-color:var(--line);padding:5px 10px;min-width:36px;min-height:36px;font-family:ui-monospace,Menlo,monospace;font-size:15px;text-align:left}
 .chip small{display:block;font:12px/1.3 -apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--dim)}
+.chip:hover{border-color:var(--dim)}
+.chip.naming{border-color:var(--pick);background:#6cc7f51f}
+.chip small.mine{color:var(--pick)}
+#naming{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px}
+#name-hint{margin:0;font-size:14px;color:var(--dim)}
+#rename{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#rename label{font-size:15px;color:var(--pick)}
+#new-name{width:230px;max-width:100%;min-height:40px;text-align:left;font-size:16px;font-weight:400;padding:7px 10px;background:var(--panel);border-color:var(--line)}
+#naming button{border-color:var(--line);min-height:40px;padding:7px 14px;font-size:15px}
 .chip.new{background:#ffc44d2e}
 .chip.used{border-color:var(--clock)}
 .arming .chip{cursor:pointer;border-color:var(--pick)}
@@ -92,6 +101,7 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 <button id="connect">Connect</button></div></header>
 <section id="how" aria-label="Settings"><p id="how-title"></p>
 <label>Clock<select id="feed-type"><option value="tissot">Tissot<option value="oes">OES<option value="daktronics">Daktronics</select></label>
+<label>League<select id="league"><option>NHL<option>NBA</select></label>
 <label>Baud rate<select id="baud"></select></label>
 <label>Data bits<select id="bits"><option>8<option>7</select></label>
 <label>Parity<select id="parity"><option value="N">None<option value="E">Even<option value="O">Odd</select></label>
@@ -100,47 +110,71 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
 <section class="board" aria-label="Scoreboard">
  <div class="col"><input id="n-away" aria-label="Away team name" maxlength="16">
   <button class="slot" id="s-away"><b></b><span>Score</span></button>
-  <button class="slot fouls" id="s-awayFouls"><b></b><span>Fouls</span></button>
+  <div class="pair"><button class="slot fouls" id="s-awayFouls"><b></b><span>Fouls</span></button><button class="slot fouls" id="s-awayTOL"><b></b><span>Timeouts left</span></button></div>
   <div class="pens" id="p-away" role="group" aria-label="Away penalties"></div></div>
  <div class="col mid"><button class="slot" id="s-game"><b></b><span>Game clock</span></button>
   <div class="pair"><button class="slot" id="s-period"><b></b><span>Period</span></button>
   <button class="slot" id="s-shot"><b></b><span>Shot clock</span></button></div></div>
  <div class="col"><input id="n-home" aria-label="Home team name" maxlength="16">
   <button class="slot" id="s-home"><b></b><span>Score</span></button>
-  <button class="slot fouls" id="s-homeFouls"><b></b><span>Fouls</span></button>
+  <div class="pair"><button class="slot fouls" id="s-homeFouls"><b></b><span>Fouls</span></button><button class="slot fouls" id="s-homeTOL"><b></b><span>Timeouts left</span></button></div>
   <div class="pens" id="p-home" role="group" aria-label="Home penalties"></div></div>
 </section>
 <div class="bar"><button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div>
 <div id="help" aria-live="polite"></div>
-<details id="d-feed"><summary>Live feed</summary><div id="feed"></div></details>
+<details id="d-feed" open><summary>Live feed</summary>
+<div id="naming"><p id="name-hint">Click a value to say what it is. Your choices are saved in this browser.</p>
+<form id="rename" hidden><label for="stat" id="rename-for"></label><select id="stat"></select><input id="new-name" aria-label="Your own name" placeholder="Type a name" maxlength="40" autocomplete="off"><button>Save</button><button type="button" id="name-reset">Use original</button><button type="button" id="name-cancel">Cancel</button></form>
+<button id="copy-names" hidden>Copy my names</button></div>
+<div id="feed"></div></details>
 <details id="d-raw" open><summary>Raw data <span id="count">0 bytes</span></summary>
 <div class="bar"><button id="v-text" aria-pressed="true">Text</button><button id="v-hex" aria-pressed="false">Hex</button>
 <button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
 <pre id="term" tabindex="0" aria-label="Incoming data"></pre></details>
 </main><script>
-const NAMES={game:'game clock',shot:'shot clock',period:'period',home:'home score',away:'away score',homeFouls:'home fouls',awayFouls:'away fouls'};
+const SLOTS=['game','shot','period','home','away','homeFouls','awayFouls','homeTOL','awayTOL'];
+// What each league's board shows, then other usual stats to pick a name from
+const STATS={NHL:['game','period','home','away','homeSOG','awaySOG','homeTOL','awayTOL'],NBA:['game','shot','period','home','away','homeFouls','awayFouls','homeTOL','awayTOL']};
+const penNames=[];for(const t of['home','away'])for(const n of[1,2])for(const x of['player','time'])penNames.push(t+' penalty '+n+' '+x);
+const OTHER={NHL:[...penNames,'home saves','away saves','home power play','away power play','home empty net','away empty net','intermission clock','timeout clock','time of day','horn','clock running'],
+  NBA:['home bonus','away bonus','home possession','away possession','home team fouls to give','away team fouls to give','home challenge','away challenge','timeout clock','time of day','horn','clock running']};
 const $=id=>document.getElementById(id);
 let saved={};try{saved=JSON.parse(localStorage.getItem('clockboard'))||{}}catch(e){}
-const map=saved.map||{game:['30',4]};
+// Both are kept per clock and league: assign puts a value on the board, names only labels it
+const assign=saved.assign||{},names=saved.names||{},leagues=saved.leagues||{};
+if(saved.map&&!saved.assign){const a=assign['tissot|NBA']={};for(const k in saved.map)a[k]='tissot:'+saved.map[k].join(':')}
 const teams=saved.teams||{home:'Home',away:'Away'};
-const save=()=>{try{localStorage.setItem('clockboard',JSON.stringify({map,teams}))}catch(e){}};
+const save=()=>{try{localStorage.setItem('clockboard',JSON.stringify({assign,names,leagues,teams,feed}))}catch(e){}};
 const types={};let armed=null,last=0,st={text:'Plug in the adapter, then click Connect',ok:false,idle:true};
 
 for(const t of['home','away']){const i=$('n-'+t);i.value=teams[t];i.oninput=()=>{teams[t]=i.value;save()}}
-for(const s in NAMES)$('s-'+s).onclick=()=>arm(armed===s?null:s);
+for(const s of SLOTS)$('s-'+s).onclick=()=>arm(armed===s?null:s);
 addEventListener('keydown',e=>{if(e.key==='Escape')arm(null)});
 
-let seen=false,feed='tissot',dak={},feedNames={};
-const LABELS={game:'game clock',timeout:'timeout clock',homeName:'home name',awayName:'away name',home:'home score',away:'away score',homeTOL:'home timeouts left',awayTOL:'away timeouts left',period:'period',homeSOG:'home shots',awaySOG:'away shots',homeSaves:'home saves',awaySaves:'away saves'};
+let seen=false,feed='tissot',league='NBA',dak={},feedNames={};
+const LABELS={game:'game clock',timeout:'timeout clock',homeName:'home name',awayName:'away name',home:'home score',away:'away score',homeTOL:'home timeouts left',awayTOL:'away timeouts left',period:'period',homeSOG:'home shots',awaySOG:'away shots',homeSaves:'home saves',awaySaves:'away saves',shot:'shot clock',homeFouls:'home fouls',awayFouls:'away fouls'};
+// Seen at a live NHL game: these two hold timeouts, but not yet which team is which
+const OES_NHL={pos013:'timeouts left (which team?)',pos015:'timeouts left (which team?)'};
+const ctx=()=>feed+'|'+league,A=()=>assign[ctx()]||(assign[ctx()]={}),N=()=>names[ctx()]||(names[ctx()]={});
+const stat=s=>league==='NHL'?s.replace('Fouls','SOG'):s;
+const idFor=k=>A()[k]||(feed==='tissot'&&k==='game'?'tissot:30:4':'');
+const statOf=id=>STATS[league].find(k=>idFor(k)===id);
+function valueOf(id){const[f,a,b]=id.split(':');return f==='tissot'?types[a]&&types[a].f[b]:dak[a]}
+function assignTo(k,id){for(const x in A())if(A()[x]===id)delete A()[x];delete N()[id];if(k)A()[k]=id}
 const isDak=()=>feed!=='tissot';
 function setFeed(f){
   if(f===feed)return;feed=f;feedNames={};
-  for(const s in NAMES)$('s-'+s).disabled=isDak();
   for(const t of['home','away'])$('n-'+t).value=teams[t];
-  $('s-shot').hidden=isDak();
-  for(const t of['home','away'])$('s-'+t+'Fouls').lastChild.textContent=isDak()?'Shots on goal':'Fouls';
-  $('d-feed').open=!isDak(); // only Tissot needs the feed, to match its numbers
-  arm(null);paint();
+  setLeague(leagues[f]||(f==='tissot'?'NBA':'NHL'));save();
+}
+function setLeague(l){
+  league=l;$('league').value=l;
+  for(const k in types)delete types[k];$('feed').replaceChildren();dak={};
+  $('s-shot').hidden=l==='NHL';
+  for(const t of['home','away'])$('s-'+t+'Fouls').lastChild.textContent=l==='NHL'?'Shots on goal':'Fouls';
+  const g=(label,list)=>{const o=document.createElement('optgroup');o.label=label;o.append(...list.map(([v,t])=>new Option(t[0].toUpperCase()+t.slice(1),v)));return o};
+  $('stat').replaceChildren(new Option('Choose a stat',''),g('On the board',STATS[l].map(k=>['stat:'+k,LABELS[k]])),g('Other',OTHER[l].map(t=>['name:'+t,t])),new Option('Something else\u2026','own'));
+  endRename();arm(null);paint();
 }
 function onDak(d){
   last=Date.now();dak=d;
@@ -152,56 +186,95 @@ function onDak(d){
     let c=t.by[k];
     if(!c){if(!d[k])continue;c=t.by[k]=chip(t,'dak',t.chips.length);
       const m=k.match(/^(home|away)Pen(\d)(Player|Time)$/);
-      c.n.textContent=m?m[1]+' penalty '+m[2]+' '+m[3].toLowerCase():k.startsWith('pos')?'position '+ +k.slice(3):LABELS[k]||k}
+      c.id=feed+':'+k;title(c,m?m[1]+' penalty '+m[2]+' '+m[3].toLowerCase():feed==='oes'&&league==='NHL'&&OES_NHL[k]||(k.startsWith('pos')?'position '+ +k.slice(3):LABELS[k]||k))}
     const v=d[k]||'\u00a0';
     if(c.v.textContent!==v){c.v.textContent=v;c.el.classList.add('new');clearTimeout(c.timer);c.timer=setTimeout(()=>c.el.classList.remove('new'),700)}
   }
   paint();
 }
+/* ---- Naming live feed values ---- */
+let naming=null; // {id, auto, value()}
+function title(c,auto){
+  c.auto=auto;const k=statOf(c.id),own=N()[c.id],t=own||(k?LABELS[k]:auto);
+  if(c.n.textContent!==t)c.n.textContent=t;
+  c.n.classList.toggle('mine',!!own||Object.values(A()).includes(c.id));c.el.classList.toggle('used',!!k);
+  c.el.classList.toggle('naming',!!naming&&naming.id===c.id);
+}
+const where=id=>{const[f,a,b]=id.split(':');return f==='tissot'?'type '+a+', field '+(+b+1):a.startsWith('pos')?'position '+ +a.slice(3):a.startsWith('char')?'character '+(+a.slice(4)+1):LABELS[a]||a};
+function rename(c){
+  naming=c;$('rename').hidden=false;$('name-hint').hidden=true;
+  $('rename-for').textContent=c.v.textContent.trim()+' ('+where(c.id)+') is';
+  const k=statOf(c.id),own=N()[c.id];
+  $('stat').value=k?'stat:'+k:own?(OTHER[league].includes(own)?'name:'+own:'own'):'';
+  $('new-name').value=own||'';$('new-name').hidden=$('stat').value!=='own';
+  retitle();$('stat').focus();
+}
+$('stat').onchange=()=>{const o=$('stat').value==='own';$('new-name').hidden=!o;if(o)$('new-name').focus()};
+function retitle(){
+  for(const k in types)for(const c of types[k].chips)if(c)title(c,c.auto);
+  $('copy-names').hidden=!Object.keys(N()).length&&!Object.keys(A()).length;
+}
+function endRename(){naming=null;$('rename').hidden=true;$('name-hint').hidden=false;retitle()}
+$('rename').onsubmit=e=>{
+  e.preventDefault();const v=$('stat').value,id=naming.id,own=v==='own'?$('new-name').value.trim():v.startsWith('name:')?v.slice(5):'';
+  assignTo(v.startsWith('stat:')?v.slice(5):'',id);if(own)N()[id]=own;
+  save();endRename();paint();
+};
+$('name-reset').onclick=()=>{assignTo('',naming.id);save();endRename();paint()};
+$('name-cancel').onclick=endRename;
+$('rename').onkeydown=e=>{if(e.key==='Escape')endRename()};
+$('copy-names').onclick=async()=>{
+  const clock={tissot:'Tissot',oes:'OES',daktronics:'Daktronics'}[feed];
+  const all={...N()};for(const k in A())all[A()[k]]=LABELS[k];
+  const t=[clock+', '+league+' live feed',...Object.keys(all).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(k=>where(k)+': '+all[k])].join('\n');
+  try{await navigator.clipboard.writeText(t);$('copy-names').textContent='Copied'}catch(e){$('copy-names').textContent="Couldn't copy"}
+  setTimeout(()=>$('copy-names').textContent='Copy my names',1500);
+};
 // TV feed: one line of text. The clock comes first; the hockey layout after it isn't published, so show it by position
 function onTv(m){
   last=Date.now();dak={game:m.slice(0,/^.{5}\.\d/.test(m)?7:5)};
-  const t=types.dak||(types.dak={f:[],chips:[]}),box=document.createElement('div');box.className='chips';
+  for(const x of m.matchAll(/\S+/g))if(x.index>4)dak['char'+x.index]=x[0];
+  const t=types.dak||(types.dak={f:[],chips:[]});
+  // Rebuild only when the line changes, so a click isn't lost
+  if(t.line===m){paint();return}t.line=m;t.chips=[];
+  const box=document.createElement('div');box.className='chips';
   for(const x of m.matchAll(/\S+/g)){
-    const el=document.createElement('span'),v=document.createElement('span'),n=document.createElement('small');
+    const el=document.createElement('button'),v=document.createElement('span'),n=document.createElement('small');
     el.className='chip';v.textContent=x[0];
-    n.textContent=x.index<5?'game clock':'character'+(x[0].length>1?'s '+(x.index+1)+'-'+(x.index+x[0].length):' '+(x.index+1));
-    el.append(v,n);box.append(el);
+    const auto=x.index<5?'game clock':'character'+(x[0].length>1?'s '+(x.index+1)+'-'+(x.index+x[0].length):' '+(x.index+1)),c={id:'daktronics:'+(x.index<5?'game':'char'+x.index),el,v,n};
+    title(c,auto);el.onclick=()=>pickChip(c);el.append(v,n);box.append(el);t.chips.push(c);
   }
-  if(!$('help').textContent)$('help').textContent='This Daktronics output only fills in the game clock for now. Everything else it sends is in the live feed.';
+  if(!$('help').textContent)$('help').textContent='This Daktronics output only fills in the game clock by itself. Click the other values in the live feed to say what they are.';
   t.box=box;$('feed').replaceChildren(box);paint();
 }
 function pens(){
   for(const t of['home','away']){
     const out=[];
-    if(isDak())for(let i=1;i<7;i++){const p=dak[t+'Pen'+i+'Player'],m=dak[t+'Pen'+i+'Time'];if(m&&/[1-9]/.test(m))out.push((p?'#'+p+'  ':'')+m)}
+    if(isDak()&&league==='NHL')for(let i=1;i<7;i++){const p=dak[t+'Pen'+i+'Player'],m=dak[t+'Pen'+i+'Time'];if(m&&/[1-9]/.test(m))out.push((p?'#'+p+'  ':'')+m)}
     const el=$('p-'+t),v=out.join();
     if((el.dataset.v||'')!==v){el.dataset.v=v;el.replaceChildren(...out.map(x=>{const e=document.createElement('div');e.textContent=x;return e}))}
   }
 }
 function arm(s){
-  armed=s;if(s)$('d-feed').open=true;document.body.classList.toggle('arming',!!s);
-  for(const k in NAMES)$('s-'+k).classList.toggle('armed',k===s);
+  armed=s;if(s){$('d-feed').open=true;endRename()}document.body.classList.toggle('arming',!!s);
+  for(const k of SLOTS)$('s-'+k).classList.toggle('armed',k===s);
   const h=$('help');h.className=s?'on':'';
-  h.textContent=isDak()?'':s?'Click the value below that matches the '+NAMES[s]+'.':'To set or change a number on the board, click it, then click the matching value in the live feed.';
+  h.textContent=s?'Click the value below that matches the '+LABELS[stat(s)]+'.':feed==='tissot'?'To set or change a number on the board, click it, then click the matching value in the live feed.':'';
   if(s){
-    if(map[s])h.append(btn('Clear '+NAMES[s],()=>{delete map[s];done()}));
+    if(A()[stat(s)])h.append(btn('Clear '+LABELS[stat(s)],()=>{delete A()[stat(s)];done()}));
     h.append(btn('Cancel',()=>arm(null)));
   }
 }
+function pickChip(c){if(armed){assignTo(stat(armed),c.id);done()}else rename(c)}
 function btn(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=f;return b}
-function done(){save();arm(null);paint();marks()}
+function done(){save();arm(null);paint();retitle()}
 function paint(){
-  for(const s in NAMES){
-    const m=map[s],el=$('s-'+s);
-    const v=isDak()?dak[s.replace('Fouls','SOG')]:m&&types[m[0]]&&types[m[0]].f[m[1]];
+  for(const s of SLOTS){
+    const k=stat(s),id=idFor(k),el=$('s-'+s),v=id?valueOf(id):isDak()?dak[k]:undefined;
     const has=v!==undefined&&v.trim()!=='';
     el.firstChild.textContent=has?v.trim():'--';el.classList.toggle('empty',!has);
   }
   pens();
-}
-function marks(){
-  for(const k in types)types[k].chips.forEach((c,i)=>{if(c)c.el.classList.toggle('used',Object.values(map).some(m=>m[0]===k&&m[1]===i))});
 }
 function row(k){
   const el=document.createElement('div');el.className='row';
@@ -214,8 +287,9 @@ function row(k){
 function chip(t,k,i){
   const el=document.createElement('button');el.className='chip';
   const v=document.createElement('span'),n=document.createElement('small');el.append(v,n);
-  el.onclick=()=>{if(armed){map[armed]=[k,i];done()}};
-  t.box.append(el);return t.chips[i]={el,v,n,ups:0,downs:0,reset:0,max:0,small:true,timer:0};
+  const c={id:'tissot:'+k+':'+i,auto:'',el,v,n,ups:0,downs:0,reset:0,max:0,small:true,timer:0};
+  el.onclick=()=>pickChip(c);
+  t.box.append(el);return t.chips[i]=c;
 }
 // Labels are guesses from how a value moves, so they end in a question mark
 function guess(c,i,v){
@@ -237,11 +311,11 @@ function msg(f){
         if(d<0)c.downs++;else{c.ups++;if(d>3)c.small=false;if(n===24||n===14)c.reset=1}
       }
     }
-    c.v.textContent=v.trim()||'\u00a0';c.n.textContent=v.trim()?guess(c,i,v):'empty';
+    c.v.textContent=v.trim()||'\u00a0';title(c,v.trim()?guess(c,i,v):'empty');
     if(!fresh&&i!==3){c.el.classList.add('new');clearTimeout(c.timer);c.timer=setTimeout(()=>c.el.classList.remove('new'),700)}
   }
-  for(let i=f.length;i<t.chips.length;i++)if(t.chips[i]){t.chips[i].v.textContent='\u00a0';t.chips[i].n.textContent='empty'}
-  t.f=f;if(fresh)marks();paint();
+  for(let i=f.length;i<t.chips.length;i++)if(t.chips[i]){t.chips[i].v.textContent='\u00a0';title(t.chips[i],'empty')}
+  t.f=f;if(fresh)retitle();paint();
 }
 function showStatus(){
   const quiet=last?Math.round((Date.now()-last)/1000):0;let s=st.text,ok=st.ok;
@@ -318,8 +392,10 @@ function tissot(synced){
 // Daktronics All Sport 5000 RTD, hockey: name -> [position, length], positions count from 1
 const HOCKEY={game:[1,5],timeout:[32,8],homeName:[48,20],awayName:[68,20],home:[108,4],away:[112,4],homeTOL:[122,2],awayTOL:[130,2],period:[142,2],homeSOG:[422,3],awaySOG:[468,3],homeSaves:[445,3],awaySaves:[491,3]};
 for(const [t,at] of[['home',226],['away',286]])for(let n=0;n<6;n++){HOCKEY[t+'Pen'+(n+1)+'Player']=[at+n*10,2];HOCKEY[t+'Pen'+(n+1)+'Time']=[at+n*10+2,8]}
+const BASKET={game:[1,5],timeout:[32,8],homeName:[48,20],awayName:[68,20],home:[108,4],away:[112,4],homeTOL:[122,2],awayTOL:[130,2],period:[142,2],shot:[201,8],homeFouls:[236,2],awayFouls:[238,2]};
 // Packets: 16, 8-byte header, 01, 10-digit address, 02, text, 04, 2-digit checksum, 17
 function daktronics(){
+  const TABLE=league==='NBA'?BASKET:HOCKEY;
   let buf='',checked=false;const data=Array(1000).fill(' '),other={};
   const text=(p,n)=>data.slice(p-1,p-1+n).join('').replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim();
   function packet(p){
@@ -332,7 +408,7 @@ function daktronics(){
       const i=+addr.slice(5),x=body.slice(20,-2).split('\x04')[0];
       if(i+x.length<=data.length){
         for(let k=0;k<x.length;k++)data[i+k]=x[k];
-        if(x&&!Object.values(HOCKEY).some(([a,l])=>a<=i+1&&i+1<a+l))other[i+1]=x.length;
+        if(x&&!Object.values(TABLE).some(([a,l])=>a<=i+1&&i+1<a+l))other[i+1]=x.length;
       }
     }
     return 1;
@@ -342,7 +418,7 @@ function daktronics(){
     let good=0;for(const p of parts)good+=packet(p);
     if(good){
       const now={};
-      for(const k in HOCKEY)now[k]=text(...HOCKEY[k]);
+      for(const k in TABLE)now[k]=text(...TABLE[k]);
       for(const p in other)now['pos'+p.padStart(3,'0')]=text(+p,other[p]);
       onDak(now);
     }
@@ -367,14 +443,22 @@ function dakAny(){const a=daktronics(),b=daktv();return x=>{const p=a(x),q=b(x);
 const OES=/\x02(t[^\x02\r]{20,130})\r/g;
 const oesOk=p=>{let n=2;for(let i=0;i<p.length-1;i++)n+=p.charCodeAt(i);n&=127;return p.charCodeAt(p.length-1)===(n<32?n+32:n)};
 // Layouts by message length: first shots digit, first penalty digit, player numbers sent or not
-const OES_HOCKEY={43:[18,22,true],42:[11,19,true],34:[11,19,false]};
+const OES_BALL=21,OES_HOCKEY={43:[18,22,true],42:[11,19,true],34:[11,19,false]};
 function oes(){
   let buf='';
   function show(p){
     const c=[...'\x02'+p.slice(0,-1)].map(x=>{const v=String.fromCharCode(x.charCodeAt(0)&127);return v===':'||v<' '?' ':v});
     const at=(i,n)=>c.slice(i,i+n).join('').trim(),d={};
     d.game=at(5,1)?(at(2,2)||'0')+':'+c[4].replace(' ','0')+c[5]:at(2,2)||at(4,1)?(at(2,2)||'0')+'.'+(at(4,1)||'0'):'';
-    const lay=OES_HOCKEY[p.length];
+    const lay=OES_HOCKEY[p.length],ball=p.length===OES_BALL;
+    if((lay||ball)&&league!==(ball?'NBA':'NHL'))setLeague(ball?'NBA':'NHL'); // the message length says which sport this is
+    if(ball){
+      const hi=i=>p.charCodeAt(i-1)>127,score=i=>hi(i)?'1'+c[i].replace(' ','0')+c[i+1]:at(i,2),foul=i=>(hi(i)?'1':'')+at(i,1);
+      d.shot=p.charCodeAt(17)===176&&p.charCodeAt(18)===176?'':hi(18)?at(18,1):at(18,2);
+      d.period=at(6,1);d.home=score(7);d.away=score(9);d.homeFouls=foul(13);d.awayFouls=foul(14);d.homeTOL=at(11,1);d.awayTOL=at(12,1);
+      for(const i of[15,16,17])d['pos0'+(i+1)]=c[i].trim();
+      onDak(d);return;
+    }
     if(!lay){for(let i=6;i<c.length;i++)if(c[i]!==' ')d['pos'+String(i+1).padStart(3,'0')]=c[i];onDak(d);return}
     const[shots,pen,players]=lay,w=players?5:3;
     d.period=at(6,1);d.home=at(7,2);d.away=at(9,2);d.homeSOG=at(shots,2);d.awaySOG=at(shots+2,2);
@@ -407,11 +491,11 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(howRows().map(x=>x.join(': ')).join('\n'));$('copy').textContent='Copied'}catch(e){$('copy').textContent="Couldn't copy"}
   setTimeout(()=>$('copy').textContent='Copy settings',1500);
 };
-// Which format is this? Needs two good messages, so noise can't pass. One OES hockey message is enough: its length and checksum must both fit
+// Which format is this? Needs two good messages, so noise can't pass. One OES hockey or basketball message is enough: its length and checksum must both fit
 function detect(t){
   const n=(re,ok)=>[...t.matchAll(re)].filter(m=>ok(m[1])).length>1;
   if(n(/\x16([^\x16\x17]{22,})(?=\x17)/g,p=>/^\d{10}$/.test(p.slice(9,19))&&sumOk(p)))return'daktronics';
-  if(n(OES,oesOk)||[...t.matchAll(OES)].some(m=>OES_HOCKEY[m[1].length]&&oesOk(m[1])))return'oes';
+  if(n(OES,oesOk)||[...t.matchAll(OES)].some(m=>(OES_HOCKEY[m[1].length]||m[1].length===OES_BALL)&&oesOk(m[1])))return'oes';
   if(n(TV,sumOk))return'daktronics';
   if(n(/[\x00-\x1f]([\x20-\x7e]+)(?=[\x00-\x1f])/g,p=>/^\d+\|\d+\|\d+\|/.test(p)))return'tissot';
   return'';
@@ -517,6 +601,7 @@ $('connect').onclick=async()=>{
   swaps=0;run(async()=>{port=p;await start()});
 };
 $('feed-type').onchange=e=>{const f=e.target.value;swaps=0;byHand=false;run(async()=>{playing=0;const on=want;if(on)await stop();reset();setFeed(f);await change(usual(f));if(on)await start()})};
+$('league').onchange=e=>{const l=e.target.value;run(async()=>{playing=0;const on=want;if(on)await stop();leagues[feed]=l;save();setLeague(l);reset();if(on)await start();else controls()})};
 for(const k of['baud','bits','stop'])$(k).onchange=e=>{const v=+e.target.value;byHand=true;run(()=>change({[k]:v}))};
 $('parity').onchange=e=>{const v=e.target.value;run(()=>change({parity:v}))};
 $('std').onclick=()=>{byHand=false;swaps=0;run(()=>change(usual(feed)))};
@@ -557,6 +642,7 @@ if(serial){
   $('connect').disabled=true;$('connect').style.opacity=.5;
   st={text:"This browser can't read serial adapters. Open the page in Chrome, Edge or Firefox on a computer",ok:false};
 }
-controls();showStatus();
-setInterval(showStatus,1000);$('d-feed').open=true;arm(null);paint();
+setLeague(leagues.tissot||'NBA');
+if(['oes','daktronics'].includes(saved.feed)){setFeed(saved.feed);Object.assign(set,usual(feed))} // start on the clock used last
+controls();showStatus();setInterval(showStatus,1000);
 </script></body></html>
