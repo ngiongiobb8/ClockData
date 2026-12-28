@@ -10,3 +10,5 @@ Open the page in Chrome or Edge on a computer, plug in the adapter, and click **
 | OES | Usually 9600 8N1 | Matched one real message (checksum included); not confirmed on a live game |
 | Daktronics (RTD) | 19200 8N1 | Tested on simulated data only |
 | Daktronics (TV feed) | 9600 8N1 | Game clock only; tested on simulated data only |
+
+The page has the Barlow typeface built in, under the SIL Open Font License (see `LICENSE-Barlow-font.txt`).
