@@ -58,6 +58,10 @@ a{color:var(--pick)}a:focus-visible{outline:2px solid var(--pick);outline-offset
 #s-game.empty b,#s-shot.empty b{color:#66727a}
 .fouls b{font-size:22px}
 .pens{font-variant-numeric:tabular-nums;color:var(--clock);font-size:17px;text-align:center}
+#pp{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 14px;margin:10px 8px 0;padding:10px 12px 0;border-top:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}
+#pp b{font-size:20px;font-weight:600;color:var(--dim)}
+#pp.on b{color:var(--clock);font-size:24px}
+#pp span{font-size:13px;color:var(--dim)}
 .slot:disabled{cursor:default;border-color:transparent}
 [hidden]{display:none!important}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
@@ -130,6 +134,7 @@ h1{font-size:20px;line-height:1.2;margin:0 0 4px}
   <button class="slot" id="s-home"><b></b><span>Score</span></button>
   <div class="pair"><button class="slot fouls" id="s-homeFouls"><b></b><span>Fouls</span></button><button class="slot fouls" id="s-homeTOL"><b></b><span>Timeouts left</span></button></div>
   <div class="pens" id="p-home" role="group" aria-label="Home penalties"></div></div>
+ <div id="pp" role="group" aria-label="Power play"><b id="pp-main"></b><span id="pp-more"></span></div>
 </section>
 <div class="bar"><button id="rec" aria-pressed="false" disabled>Record</button><button id="open">Play a recording</button><input type="file" id="file" hidden></div>
 <div id="help" aria-live="polite"></div>
@@ -273,13 +278,57 @@ function onTv(m){
   if(!$('help').textContent)$('help').textContent='This Daktronics output only fills in the game clock by itself. Click the other values in the live feed to say what they are.';
   t.box=box;$('feed').replaceChildren(box);paint();
 }
+// Penalty n of a team: from the feed's own layout, or from values the person named
+function pen(t,n,what){
+  const v=dak[t+'Pen'+n+what];if(v!==undefined)return v.trim();
+  const own=N(),name=t+' penalty '+n+' '+what.toLowerCase(),id=Object.keys(own).find(k=>own[k]===name);
+  return id?(valueOf(id)||'').trim():undefined;
+}
 function pens(){
   for(const t of['home','away']){
     const out=[];
-    if(isDak()&&league==='NHL')for(let i=1;i<7;i++){const p=dak[t+'Pen'+i+'Player'],m=dak[t+'Pen'+i+'Time'];if(m&&/[1-9]/.test(m))out.push((p?'#'+p+'  ':'')+m)}
+    if(league==='NHL')for(let i=1;i<7;i++){const p=pen(t,i,'Player'),m=pen(t,i,'Time');if(m&&/[1-9]/.test(m))out.push((p?'#'+p+'  ':'')+m)}
     const el=$('p-'+t),v=out.join();
     if((el.dataset.v||'')!==v){el.dataset.v=v;el.replaceChildren(...out.map(x=>{const e=document.createElement('div');e.textContent=x;return e}))}
   }
+  powerPlay();
+}
+/* Power play, worked out from the penalty clocks. A team never has more than two players off at once, so penalties
+   queue in two lines: a player's second penalty follows their first, and a third player waits for the shorter line. */
+const secs=v=>{const m=/^(\d*):(\d\d)/.exec(v||'');return m?+m[1]*60+ +m[2]:/^\d+(\.\d)?$/.test(v||'')?Math.ceil(+v):0};
+const mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+function strength(list){
+  const lines=[0,0],whose={};
+  for(const[player,left]of list){
+    if(!left||left>300)continue; // over 5:00 is a misconduct, which doesn't leave the team short
+    const i=player&&player in whose?whose[player]:lines[0]<=lines[1]?0:1;
+    lines[i]+=left;if(player)whose[player]=i;
+  }
+  return lines;
+}
+function calcPP(home,away,period){
+  const h=strength(home),a=strength(away),off=(l,t)=>l.filter(x=>x>t).length;
+  const at=t=>({h:off(h,t),a:off(a,t)}),now=at(0),ends=[...h,...a].filter(x=>x>0).sort((x,y)=>x-y);
+  if(!ends.length)return{team:'',text:'',left:0};
+  const lead=x=>Math.sign(x.a-x.h),side=lead(now); // more away players off means a home power play
+  const text=x=>period>3?'':side<0?(5-x.a)+'-on-'+(5-x.h):(5-x.h)+'-on-'+(5-x.a); // overtime starts with fewer skaters, so no count then
+  const change=ends[0],next=at(change),end=ends.find(t=>lead(at(t))!==side)||ends[ends.length-1];
+  return{team:side>0?'home':side<0?'away':'',text:text(now),left:change,then:side&&lead(next)===side?text(next):'',end};
+}
+function powerPlay(){
+  $('pp').hidden=league!=='NHL';if(league!=='NHL')return;
+  const get=t=>{const l=[];for(let n=1;n<7;n++){const m=pen(t,n,'Time');if(m!==undefined)l.push([pen(t,n,'Player')||'',secs(m)])}return l};
+  const h=get('home'),a=get('away'),known=h.length+a.length>0;
+  const pid=idFor('period'),per=parseInt((pid?valueOf(pid):dak.period)||'')||0;
+  const x=known?calcPP(h,a,per):null;
+  let main='Power play: --',more=known?'':'No penalty clocks in this feed yet';
+  if(x&&x.team){
+    main=(($('n-'+x.team).value.trim())||x.team)+' power play'+(x.text?'  '+x.text:'')+'  '+mmss(x.left);
+    more=(x.end>x.left?(x.then?'then '+x.then+' until '+mmss(x.end):'ends at '+mmss(x.end))+'. ':'')+'Worked out from the penalty clocks';
+  }else if(x&&x.left){main='No power play'+(x.text?'  '+x.text:'')+'  '+mmss(x.left);more='Both teams are short. Worked out from the penalty clocks'}
+  else if(x)main='No power play';
+  $('pp').className=x&&x.team?'on':'';
+  if($('pp-main').textContent!==main)$('pp-main').textContent=main;if($('pp-more').textContent!==more)$('pp-more').textContent=more;
 }
 function arm(s){
   armed=s;if(s){$('d-feed').open=true;endRename()}document.body.classList.toggle('arming',!!s);
