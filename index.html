@@ -324,8 +324,8 @@ function powerPlay(){
   let main='Power play: --',more=known?'':'No penalty clocks in this feed yet';
   if(x&&x.team){
     main=(($('n-'+x.team).value.trim())||x.team)+' power play'+(x.text?'  '+x.text:'')+'  '+mmss(x.left);
-    more=(x.end>x.left?(x.then?'then '+x.then+' until '+mmss(x.end):'ends at '+mmss(x.end))+'. ':'')+'Worked out from the penalty clocks';
-  }else if(x&&x.left){main='No power play'+(x.text?'  '+x.text:'')+'  '+mmss(x.left);more='Both teams are short. Worked out from the penalty clocks'}
+    more=(x.end>x.left?(x.then?'then '+x.then+' until '+mmss(x.end):'ends at '+mmss(x.end)):'');
+  }else if(x&&x.left){main='No power play'+(x.text?'  '+x.text:'')+'  '+mmss(x.left);more='Both teams are short'}
   else if(x)main='No power play';
   $('pp').className=x&&x.team?'on':'';
   if($('pp-main').textContent!==main)$('pp-main').textContent=main;if($('pp-more').textContent!==more)$('pp-more').textContent=more;
