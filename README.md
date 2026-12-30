@@ -11,4 +11,6 @@ Open the page in Chrome or Edge on a computer, plug in the adapter, and click **
 | Daktronics (RTD) | 19200 8N1 | Tested on simulated data only |
 | Daktronics (TV feed) | 9600 8N1 | Game clock only; tested on simulated data only |
 
-The page has the Barlow typeface built in, under the SIL Open Font License (see `LICENSE-Barlow-font.txt`).
+The **Theme** menu at the top right changes the whole look of the page: Simple (the default), Chrome, Sports Page, Lower Third, Production Truck, Big Score Bug, New Era, Data Big, Rink and Court, Jumbotron, Arcade, Retro and Trading Cards. The browser remembers the choice.
+
+The typefaces are built into the page. Permanent Marker is under the Apache License 2.0 and the rest are under the SIL Open Font License (see `font-licenses/`).
